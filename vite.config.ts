@@ -49,6 +49,9 @@ function nyePage(): Plugin {
         html = edit(html);
       }
       html = html.replace(/\s*<meta name="twitter:site"[^>]*>/, "");
+      // Its tab icon: the site's (the countdown's blue KNOTS mark), in the page's orange.
+      html = html.replace(/\s*<link rel="icon"[^>]*>/g, "");
+      html = html.replace("</head>", `  <link rel="icon" type="image/svg+xml" href="${BASE}nye/favicon.svg" />\n</head>`);
       this.emitFile({ type: "asset", fileName: "nye/index.html", source: html });
     },
   };
