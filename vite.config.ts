@@ -84,12 +84,15 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",
+      // The manifest's icons are cached through globPatterns below, minus the full-size one.
+      includeManifestIcons: false,
       workbox: {
         navigateFallbackDenylist: [/^\/~oauth/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,gif,woff2}"],
         // The admin app's icons are only needed by the owner; don't make every shopper download them.
         // Nor the NYE page's link-preview image, which only chat apps fetch.
-        globIgnores: ["**/admin-*.png", "**/nye/og.png"],
+        // Nor the full-size app icon (fetched by the phone only when installing) or the email logo.
+        globIgnores: ["**/admin-*.png", "**/nye/og.png", "**/pwa-512.png", "**/logo-email.png"],
         skipWaiting: true,
         clientsClaim: true,
       },
@@ -102,6 +105,8 @@ export default defineConfig(({ mode }) => ({
         display: "standalone",
         orientation: "portrait",
         start_url: BASE,
+        // The KNOTS mark, cream on brown, same as favicon.ico (also apple-touch-icon,
+        // admin-*.png, logo-email.png). Never the yellow character.
         icons: [
           {
             src: "/favicon.ico",
