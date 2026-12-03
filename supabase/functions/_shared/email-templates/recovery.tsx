@@ -46,7 +46,8 @@ export const RecoveryEmail = ({
 
 export default RecoveryEmail
 
-const logoUrl = 'https://twzhnnggayauhuhqxpmq.supabase.co/storage/v1/object/public/email-assets/logo.png'
+// The KNOTS mark, cream on brown (the same file every site email uses).
+const logoUrl = 'https://knotsss.com/logo-email.png'
 const main = { backgroundColor: '#ffffff', fontFamily: "'Inter', 'Helvetica Neue', Arial, sans-serif" }
 const container = { padding: '40px 25px' }
 const logo = { marginBottom: '24px' }
