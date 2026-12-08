@@ -1,6 +1,6 @@
 /**
  * Knots 3rd Space: 83 Oxford St, Sydney, 18–24 December 2026. What's on each
- * day and night, and the two things on sale (sold by supabase/functions/k3s-tickets):
+ * day, from day to night, and the two things on sale (sold by supabase/functions/k3s-tickets):
  * tickets to the KNOTS X BLEKO party, and stalls at the local brands pop-up.
  * Everything else is free.
  *
@@ -23,16 +23,19 @@ export type ProductId = "bleko" | "stall";
 export const PRICES: Record<ProductId, number> = { bleko: 10, stall: 150 };
 
 export interface K3sEvent {
-  slot: "day" | "night";
+  slot: "day" | "sunset" | "night";
   title: string;
   blurb?: string;
-  /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day or Night. */
+  /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day, Sunset or Night. */
   time?: string;
   /** Free, or tickets sold here. */
   entry: "free" | "bleko";
   /** Brands can book a stall for this one. */
   stalls?: boolean;
 }
+
+/** What the page calls each part of the day, in the order they happen. */
+export const SLOTS: Record<K3sEvent["slot"], string> = { day: "Day", sunset: "Sunset", night: "Night" };
 
 export interface K3sDay {
   /** Sydney date, yyyy-mm-dd. */
@@ -61,6 +64,7 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", title: "Kickback Day Party", blurb: "A chill day party with a DJ.", entry: "free" },
+      { slot: "sunset", title: "Underground Artists Cypher", entry: "free" },
       { slot: "night", title: "KNOTS X BLEKO End of Year Party", entry: "bleko" },
     ],
   },
