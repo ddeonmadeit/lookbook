@@ -3,6 +3,7 @@ import {
   DAYS,
   K3S,
   PRICES,
+  SLOTS,
   type K3sAvailability,
   dayLabel,
   maxPerOrder,
@@ -37,12 +38,22 @@ describe("Knots 3rd Space", () => {
     ]);
   });
 
-  it("lists each day's events, day then night", () => {
+  it("lists each day's events, day then sunset then night", () => {
     expect(DAYS.map((d) => d.events.map((e) => `${e.slot}: ${e.title}`))).toEqual([
       ["day: Live Visual Art", "night: Visual Art Exhibition"],
-      ["day: Kickback Day Party", "night: KNOTS X BLEKO End of Year Party"],
+      ["day: Kickback Day Party", "sunset: Underground Artists Cypher", "night: KNOTS X BLEKO End of Year Party"],
       ["day: Local Brands Pop-Up"],
     ]);
+  });
+
+  it("keeps every day in order: day, sunset, night", () => {
+    const order = Object.keys(SLOTS);
+    expect(order).toEqual(["day", "sunset", "night"]);
+    for (const day of DAYS) {
+      const at = day.events.map((e) => order.indexOf(e.slot));
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    }
+    expect(SLOTS.sunset).toBe("Sunset");
   });
 
   it("is free except the KNOTS X BLEKO party ($10 tickets)", () => {

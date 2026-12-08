@@ -8,6 +8,7 @@ import { dollars } from "@/lib/nye";
 import {
   DAYS,
   K3S,
+  SLOTS,
   type K3sAvailability,
   type K3sBooking,
   type K3sDay,
@@ -420,7 +421,7 @@ const Knots3rdSpace = () => {
     <section key={`${e.slot}-${e.title}`} className={`k3s-event is-${e.slot}`}>
       <p className="k3s-slot">
         <span className="k3s-slot-dot" aria-hidden />
-        {e.slot === "day" ? "Day" : "Night"}
+        {SLOTS[e.slot]}
         {e.time ? ` · ${e.time}` : ""}
       </p>
       <h3 className="k3s-event-title">{e.title}</h3>
@@ -587,6 +588,8 @@ const STYLE = `
   .k3s-event { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .k3s-slot { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--taupe); }
   .k3s-slot-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bone); }
+  /* The sun: full by day, half down at sunset, an outline at night. */
+  .k3s-event.is-sunset .k3s-slot-dot { background: linear-gradient(to top, var(--bone) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--bone); }
   .k3s-event.is-night .k3s-slot-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bone); }
   .k3s-event-title { margin: 7px 0 0; font-weight: 700; font-size: 20px; line-height: 1.1; letter-spacing: -0.005em; text-transform: uppercase; color: var(--bone); }
   .k3s-event-blurb { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--taupe); }

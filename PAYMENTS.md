@@ -179,13 +179,13 @@ then `cat f*.webp > rooftop-frames.bin`. Playing a clip from memory needs
 ## Knots 3rd Space (knotsss.com/knots-3rd-space)
 
 A public, searchable page for the week at 83 Oxford St, Sydney (18–24 Dec
-2026): one card per day, each with its flyer and what's on, day and night. It
+2026): one card per day, each with its flyer and what's on, day to night. It
 opens past the countdown, like the NYE page, and has its own HTML (title,
 description, link preview `public/knots-3rd-space/og.png`).
 
 - **What's on** lives in `src/lib/k3s.ts` (`DAYS`): titles, blurbs, times (not
-  set yet, so the page says Day / Night) and flyers (`flyer: null` shows a black
-  placeholder; drop the image in `src/assets/k3s/` and import it).
+  set yet, so the page says Day / Sunset / Night) and flyers (`flyer: null`
+  shows a black placeholder; drop the image in `src/assets/k3s/` and import it).
 - **Two things are for sale**, by the `k3s-tickets` function, in Stripe's form
   on the page (Apple Pay included): **KNOTS X BLEKO party tickets** ($10, 200 in
   all, as many per order as people like) and **brand stalls** at the local
