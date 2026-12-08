@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, Smartphone, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { type Availability, NYE_TIERS, TICKET_ITEMS, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
+import { type Availability, NYE_TICKET_ITEMS, NYE_TIERS, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
 
 const projectRef = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split(".")[0];
 const LINK = "https://knotsss.com/nye";
@@ -150,7 +150,7 @@ const NyeTicketsPanel = () => {
     const { data, error } = await supabase
       .from("orders")
       .select("id,items,status,customer_name,customer_email,customer_phone,total,currency,created_at")
-      .contains("items", TICKET_ITEMS)
+      .contains("items", NYE_TICKET_ITEMS)
       .in("status", ["paid", "fulfilled", "refunded", "pending"])
       .order("created_at", { ascending: false });
     if (error) return;
