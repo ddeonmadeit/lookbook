@@ -26,6 +26,12 @@ interface EventPage {
   noindex?: boolean;
   /** Its own tab icon (an SVG under the site's base), replacing the site's. */
   icon?: string;
+  /**
+   * The page's background, when it isn't black: also the browser bar's colour, and
+   * painted before the app starts (only while #root is still empty, so it never
+   * outlives the first render or follows a visitor to the rest of the site).
+   */
+  background?: string;
 }
 
 /**
@@ -54,7 +60,7 @@ function eventPage(page: EventPage): Plugin {
       for (const edit of [
         ...(page.noindex ? [meta("name", "robots", "noindex, nofollow")] : []),
         meta("name", "description", page.description),
-        meta("name", "theme-color", "#000000"),
+        meta("name", "theme-color", page.background ?? "#000000"),
         meta("property", "og:title", page.title),
         meta("property", "og:description", page.description),
         meta("property", "og:url", url),
@@ -66,6 +72,10 @@ function eventPage(page: EventPage): Plugin {
         html = edit(html);
       }
       html = html.replace(/\s*<meta name="twitter:site"[^>]*>/, "");
+      if (page.background) {
+        const paint = `html:has(#root:empty), html:has(#root:empty) body { background: ${page.background}; }`;
+        html = html.replace("</head>", `  <style>${paint}</style>\n</head>`);
+      }
       if (page.icon) {
         html = html.replace(/\s*<link rel="icon"[^>]*>/g, "");
         html = html.replace("</head>", `  <link rel="icon" type="image/svg+xml" href="${BASE}${page.icon}" />\n</head>`);
@@ -96,6 +106,7 @@ const k3sPage = () =>
     description:
       "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026. KNOTS X BLEKO party tickets and pop-up stalls for Sydney brands.",
     image: "og.png",
+    background: "#271c15",
   });
 
 export default defineConfig(({ mode }) => ({
