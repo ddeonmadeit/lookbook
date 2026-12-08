@@ -40,14 +40,18 @@ describe("Knots 3rd Space", () => {
 
   it("lists each day's events in order", () => {
     expect(DAYS.map((d) => d.events.map((e) => `${e.slot}: ${e.title}`))).toEqual([
-      ["day: Live Visual Art", "day: Underground Artists Cypher", "night: Art Exhibition"],
+      ["day: Live Visual Art", "night: Art Exhibition"],
       ["day: Kickback Day Party", "night: KNOTS X BLEKO End of Year Party"],
       ["day: Local Brands Pop-Up"],
     ]);
   });
 
-  it("times the 18th: mural 12–5pm, cypher 3–5pm, exhibition 5pm–12am", () => {
-    expect(DAYS[0].events.map((e) => e.time)).toEqual(["12pm–5pm", "3pm–5pm", "5pm–12am"]);
+  it("times the 18th: mural 12–5pm, exhibition 5pm–12am", () => {
+    expect(DAYS[0].events.map((e) => e.time)).toEqual(["12pm–5pm", "5pm–12am"]);
+  });
+
+  it("has no cypher", () => {
+    expect(JSON.stringify(DAYS)).not.toMatch(/cypher/i);
   });
 
   it("keeps every day in order: day, sunset, night", () => {

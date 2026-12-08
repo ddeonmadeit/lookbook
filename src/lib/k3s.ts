@@ -54,10 +54,9 @@ export const DAYS: K3sDay[] = [
         slot: "day",
         title: "Live Visual Art",
         time: "12pm–5pm",
-        blurb: "A DIY mural painted live, with artists and DJs, and the cypher from 3pm.",
+        blurb: "A DIY mural painted live, with artists and DJs.",
         entry: "free",
       },
-      { slot: "day", title: "Underground Artists Cypher", time: "3pm–5pm", entry: "free" },
       {
         slot: "night",
         title: "Art Exhibition",
