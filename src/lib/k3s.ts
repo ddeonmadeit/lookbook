@@ -50,10 +50,18 @@ export const DAYS: K3sDay[] = [
     date: "2026-12-18",
     flyer: null,
     events: [
-      { slot: "day", title: "Live Visual Art", blurb: "A DIY mural painted live, with artists and DJs.", entry: "free" },
+      {
+        slot: "day",
+        title: "Live Visual Art",
+        time: "12pm–5pm",
+        blurb: "A DIY mural painted live, with artists and DJs, and the cypher from 3pm.",
+        entry: "free",
+      },
+      { slot: "day", title: "Underground Artists Cypher", time: "3pm–5pm", entry: "free" },
       {
         slot: "night",
-        title: "Visual Art Exhibition",
+        title: "Art Exhibition",
+        time: "5pm–12am",
         blurb: "Everything painted that day and work from artists across Sydney, with a live band and DJs.",
         entry: "free",
       },
@@ -64,7 +72,6 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", title: "Kickback Day Party", blurb: "A chill day party with a DJ.", entry: "free" },
-      { slot: "sunset", title: "Underground Artists Cypher", entry: "free" },
       { slot: "night", title: "KNOTS X BLEKO End of Year Party", entry: "bleko" },
     ],
   },
