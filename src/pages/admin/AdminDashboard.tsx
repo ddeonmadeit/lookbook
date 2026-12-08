@@ -83,6 +83,7 @@ import { PHONE_SHEET, keepKeyboardClosed } from "./phoneSheet";
 import { BottomTabBar, MoreDrawer } from "./AdminMobileNav";
 import { ADMIN_TABS, type AdminTab, readStoredTab, storeTab } from "./adminTabs";
 import NyeTicketsPanel from "./NyeTicketsPanel";
+import K3sPanel from "./K3sPanel";
 import { TICKET_ITEMS, isTicketOrder } from "@/lib/nye";
 
 interface OrderRow {
@@ -236,6 +237,7 @@ const AdminDashboard = () => {
             <TabsContent value="orders" key={`orders-${refreshKey}`}>
               <div className="space-y-5">
                 <NyeTicketsPanel />
+                <K3sPanel />
                 <OrdersTab onChanged={loadBadges} />
               </div>
             </TabsContent>

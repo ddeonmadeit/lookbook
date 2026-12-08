@@ -15,11 +15,28 @@ const BASE = process.env.VITE_BASE || "/";
  * Pages' 404 fallback), gives it its own preview when it's shared, and tells
  * search engines never to list it.
  */
-function nyePage(): Plugin {
+interface EventPage {
+  /** Served from knotsss.com/<dir>/ */
+  dir: string;
+  title: string;
+  description: string;
+  /** The link-preview image, in public/<dir>/. */
+  image: string;
+  /** Kept out of search engines. */
+  noindex?: boolean;
+  /** Its own tab icon (an SVG under the site's base), replacing the site's. */
+  icon?: string;
+}
+
+/**
+ * A page with its own HTML file (<dir>/index.html), so a link to it loads with
+ * the right title, description and link preview (chat apps and search engines
+ * don't run the app), even though the app is a single page underneath.
+ */
+function eventPage(page: EventPage): Plugin {
   const site = "https://knotsss.com";
-  const title = "KNOTS — NYE Rooftop Party";
-  const description = "Rooftop party · 175 Cathedral St, Woolloomooloo · 31.12.2026, 6pm–1am.";
-  const image = `${site}/nye/og.png`;
+  const url = `${site}/${page.dir}`;
+  const image = `${site}/${page.dir}/${page.image}`;
   const meta = (attr: "name" | "property", key: string, value: string) =>
     (html: string) => {
       const tag = `<meta ${attr}="${key}" content="${value}">`;
@@ -27,35 +44,59 @@ function nyePage(): Plugin {
       return re.test(html) ? html.replace(re, tag) : html.replace("</head>", `  ${tag}\n</head>`);
     };
   return {
-    name: "nye-page",
+    name: `event-page-${page.dir}`,
     apply: "build",
     enforce: "post",
     generateBundle(_options, bundle) {
       const index = bundle["index.html"];
       if (!index || index.type !== "asset") return;
-      let html = String(index.source).replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      let html = String(index.source).replace(/<title>[^<]*<\/title>/, `<title>${page.title}</title>`);
       for (const edit of [
-        meta("name", "robots", "noindex, nofollow"),
-        meta("name", "description", description),
+        ...(page.noindex ? [meta("name", "robots", "noindex, nofollow")] : []),
+        meta("name", "description", page.description),
         meta("name", "theme-color", "#000000"),
-        meta("property", "og:title", title),
-        meta("property", "og:description", description),
-        meta("property", "og:url", `${site}/nye`),
+        meta("property", "og:title", page.title),
+        meta("property", "og:description", page.description),
+        meta("property", "og:url", url),
         meta("property", "og:image", image),
-        meta("name", "twitter:title", title),
-        meta("name", "twitter:description", description),
+        meta("name", "twitter:title", page.title),
+        meta("name", "twitter:description", page.description),
         meta("name", "twitter:image", image),
       ]) {
         html = edit(html);
       }
       html = html.replace(/\s*<meta name="twitter:site"[^>]*>/, "");
-      // Its tab icon: the site's (the countdown's blue KNOTS mark), in the page's orange.
-      html = html.replace(/\s*<link rel="icon"[^>]*>/g, "");
-      html = html.replace("</head>", `  <link rel="icon" type="image/svg+xml" href="${BASE}nye/favicon.svg" />\n</head>`);
-      this.emitFile({ type: "asset", fileName: "nye/index.html", source: html });
+      if (page.icon) {
+        html = html.replace(/\s*<link rel="icon"[^>]*>/g, "");
+        html = html.replace("</head>", `  <link rel="icon" type="image/svg+xml" href="${BASE}${page.icon}" />\n</head>`);
+      }
+      // One address for search engines to list.
+      if (!page.noindex) html = html.replace("</head>", `  <link rel="canonical" href="${url}" />\n</head>`);
+      this.emitFile({ type: "asset", fileName: `${page.dir}/index.html`, source: html });
     },
   };
 }
+
+/** The unlisted NYE ticket page. Its tab icon: the site's (the countdown's blue KNOTS mark), in the page's orange. */
+const nyePage = () =>
+  eventPage({
+    dir: "nye",
+    title: "KNOTS — NYE Rooftop Party",
+    description: "Rooftop party · 175 Cathedral St, Woolloomooloo · 31.12.2026, 6pm–1am.",
+    image: "og.png",
+    noindex: true,
+    icon: "nye/favicon.svg",
+  });
+
+/** Knots 3rd Space: the week at 83 Oxford St. Public and searchable. */
+const k3sPage = () =>
+  eventPage({
+    dir: "knots-3rd-space",
+    title: "Knots 3rd Space — 83 Oxford St, Sydney · 18–24 Dec",
+    description:
+      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026. KNOTS X BLEKO party tickets and pop-up stalls for Sydney brands.",
+    image: "og.png",
+  });
 
 export default defineConfig(({ mode }) => ({
   base: BASE,
@@ -81,6 +122,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     nyePage(),
+    k3sPage(),
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",
@@ -92,7 +134,7 @@ export default defineConfig(({ mode }) => ({
         // The admin app's icons are only needed by the owner; don't make every shopper download them.
         // Nor the NYE page's link-preview image, which only chat apps fetch.
         // Nor the full-size app icon (fetched by the phone only when installing) or the email logo.
-        globIgnores: ["**/admin-*.png", "**/nye/og.png", "**/pwa-512.png", "**/logo-email.png"],
+        globIgnores: ["**/admin-*.png", "**/nye/og.png", "**/knots-3rd-space/og.png", "**/pwa-512.png", "**/logo-email.png"],
         skipWaiting: true,
         clientsClaim: true,
       },

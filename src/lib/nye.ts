@@ -175,6 +175,8 @@ export function saveTicket(ticket: NyeTicket): NyeTicket[] {
 
 /** PostgREST filter value matching ticket orders (as a JSON string — see supabase-js `contains`). */
 export const TICKET_ITEMS = JSON.stringify([{ kind: "ticket" }]);
+/** Just the NYE party's tickets (other events sell tickets too, e.g. Knots 3rd Space). */
+export const NYE_TICKET_ITEMS = JSON.stringify([{ kind: "ticket", event: "nye-2026" }]);
 
 export const isTicketOrder = (o: { items?: ReadonlyArray<object | null> | null }) =>
   Boolean(o.items?.some((it) => (it as { kind?: unknown } | null)?.kind === "ticket"));
