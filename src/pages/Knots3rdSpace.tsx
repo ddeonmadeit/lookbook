@@ -458,8 +458,7 @@ const Knots3rdSpace = () => {
               {K3S.venue}
             </a>
             <span>{K3S.dates}</span>
-            <span className="k3s-tagline">Art, music and local brands, day and night</span>
-            <span className="k3s-tagline k3s-motto">“For the community”</span>
+            <span className="k3s-tagline">For the community</span>
           </p>
         </section>
 
@@ -570,7 +569,6 @@ const STYLE = `
   .k3s-venue { color: var(--bone); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; width: fit-content; }
   .k3s-venue:hover { opacity: 0.8; }
   .k3s-tagline { color: var(--bone); }
-  .k3s-motto { margin-top: 10px; }
 
   /* Days */
   .k3s-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
