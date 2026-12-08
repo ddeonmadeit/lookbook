@@ -21,6 +21,9 @@ import {
   savedBookings,
 } from "@/lib/k3s";
 
+/** The page's dark brown: the KNOTS icon's (cream on brown). */
+const BROWN = "#271c15";
+
 /**
  * supabase.functions.invoke() reports any non-2xx as a generic error and
  * leaves `data` null; the reason worth showing is in the body.
@@ -133,18 +136,20 @@ const Knots3rdSpace = () => {
 
   const say = (product: ProductId, message: string | null) => setMessages((m) => ({ ...m, [product]: message }));
 
-  // Page identity: its own title, black browser chrome, and the page scrolls as the document
+  // Page identity: its own title, brown browser chrome, and the page scrolls as the document
   // itself, which is smoother on phones (the rest of the site scrolls inside a fixed box).
   useEffect(() => {
     const prevTitle = document.title;
     document.title = `${K3S.name} — ${K3S.venue} · ${K3S.datesShort}`;
     const theme = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const prevTheme = theme?.content;
-    if (theme) theme.content = "#000000";
+    if (theme) theme.content = BROWN;
     document.documentElement.classList.add("k3s-doc");
     return () => {
       document.title = prevTitle;
-      if (theme && prevTheme) theme.content = prevTheme;
+      // Opened straight onto this page, its own HTML already said brown: hand back
+      // the site's colour (index.html's) instead.
+      if (theme) theme.content = prevTheme && prevTheme !== BROWN ? prevTheme : "#0f0e0d";
       document.documentElement.classList.remove("k3s-doc", "k3s-locked");
     };
   }, []);
@@ -517,21 +522,21 @@ const STYLE = `
   /* The page scrolls as the document: smoother on phones than a scrolling box. */
   html.k3s-doc {
     height: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: auto;
-    padding: 0; background: #000;
+    padding: 0; background: ${BROWN};
   }
-  html.k3s-doc body { height: auto; min-height: 100%; overflow: visible; background: #000; }
+  html.k3s-doc body { height: auto; min-height: 100%; overflow: visible; background: ${BROWN}; }
   html.k3s-doc #root { height: auto; }
   html.k3s-doc.k3s-locked, html.k3s-doc.k3s-locked body { overflow: hidden; }
 
   .k3s, .k3s *, .k3s *::before, .k3s *::after { box-sizing: border-box; }
   .k3s {
-    /* Bone and light taupe on black, like the NYE page. */
+    /* Bone and light taupe on the KNOTS brown; cards and tickets a shade lighter. */
     --bone: #efe8dc;
     --taupe: #d6caba;
     --line: rgba(239, 232, 220, 0.14);
-    --card: #0b0908;
+    --card: #2d2018;
     position: relative; min-height: 100vh; min-height: 100dvh;
-    background: #000; color: var(--bone);
+    background: ${BROWN}; color: var(--bone);
     font-family: var(--font-body);
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     -webkit-font-smoothing: antialiased;
@@ -611,7 +616,7 @@ const STYLE = `
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     transition: transform .15s ease, background-color .2s, opacity .2s;
   }
-  .k3s-btn.is-primary { background: var(--bone); color: #000; border: 1px solid var(--bone); }
+  .k3s-btn.is-primary { background: var(--bone); color: ${BROWN}; border: 1px solid var(--bone); }
   .k3s-btn.is-outline { width: 100%; margin-top: 12px; background: transparent; color: var(--bone); border: 1px solid rgba(239,232,220,0.5); }
   @media (hover: hover) {
     .k3s-btn.is-primary:hover:not(:disabled) { background: #fff; }
@@ -630,7 +635,7 @@ const STYLE = `
   .k3s-stubs { display: grid; gap: 10px; margin-top: 12px; }
   .k3s-stub {
     position: relative; border-radius: 12px; padding: 14px 16px 13px; color: var(--bone);
-    background: #15100d; border: 1px solid rgba(239,232,220,0.2);
+    background: #35261d; border: 1px solid rgba(239,232,220,0.2);
     -webkit-mask: radial-gradient(circle at 0 62%, transparent 10px, #000 10.5px) left / 51% 100% no-repeat,
                   radial-gradient(circle at 100% 62%, transparent 10px, #000 10.5px) right / 51% 100% no-repeat;
             mask: radial-gradient(circle at 0 62%, transparent 10px, #000 10.5px) left / 51% 100% no-repeat,
@@ -666,10 +671,11 @@ const STYLE = `
 
   /* Payment sheet */
   .k3s-sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
-  .k3s-sheet-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(0,0,0,0.8); animation: k3sFade .25s ease; }
+  .k3s-sheet-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(18,12,9,0.8); animation: k3sFade .25s ease; }
+  /* Stripe's checkout brown (the account's branding), so the form sits in the sheet without a seam. */
   .k3s-sheet {
     position: relative; width: 100%; max-width: 560px; max-height: 94dvh; display: flex; flex-direction: column;
-    background: #0d0a08; color: var(--bone); border: 1px solid var(--line); border-bottom: 0;
+    background: #2f2014; color: var(--bone); border: 1px solid var(--line); border-bottom: 0;
     border-radius: 18px 18px 0 0; overflow: hidden; animation: k3sUp .38s cubic-bezier(.2,.8,.2,1);
   }
   @media (min-width: 640px) {

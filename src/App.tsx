@@ -104,7 +104,11 @@ const SiteGate = () => {
   }
 
   return (
-    <Suspense fallback={isNye || isK3s ? <div className="fixed inset-0 bg-black" /> : <RouteFallback />}>
+    <Suspense
+      fallback={
+        isNye || isK3s ? <div className={`fixed inset-0 ${isK3s ? "bg-[#271c15]" : "bg-black"}`} /> : <RouteFallback />
+      }
+    >
       <Routes>
         <Route path="/" element={<Index />} />
         <Route path="/about" element={<About />} />
