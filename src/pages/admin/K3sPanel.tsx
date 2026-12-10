@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Store, Ticket } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ListChecks, Store, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ticketCount, ticketRef } from "@/lib/nye";
@@ -9,17 +9,28 @@ import { ticketCount, ticketRef } from "@/lib/nye";
 const LINK = "https://knotsss.com/knots-3rd-space";
 
 /**
- * How many of each there are — the same numbers as in the k3s-tickets function.
- * Only the dashboard knows them; the page never sees a count.
+ * The same numbers as in the k3s-tickets function. Only the dashboard knows
+ * them; the page never sees a count.
  */
-const CAPACITY = { bleko: 200, stall: 10 } as const;
-const EVENTS = { bleko: "k3s-2026-bleko", stall: "k3s-2026-stall" } as const;
-const NAMES = { bleko: "KNOTS X BLEKO tickets", stall: "pop-up stalls" } as const;
-type Product = keyof typeof EVENTS;
-// How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
+const LIST_SIZE = 200;
+const STALLS = 10;
+const BLEKO = "k3s-2026-bleko";
+const STALL_EVENT = "k3s-2026-stall";
+// How long a stall is held for a brand paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
-interface K3sOrder {
+type List = "bleko" | "stall";
+
+interface Rsvp {
+  id: string;
+  name: string;
+  email: string;
+  instagram: string | null;
+  created_at: string;
+  checked_in_at: string | null;
+}
+
+interface StallOrder {
   id: string;
   items: Array<{ quantity?: number; brand?: string; instagram?: string }>;
   status: string;
@@ -31,12 +42,18 @@ interface K3sOrder {
 }
 
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const brandOf = (o: K3sOrder) => o.items[0]?.brand || "";
-const instagramOf = (o: K3sOrder) => o.items[0]?.instagram || "";
+const brandOf = (o: StallOrder) => o.items[0]?.brand || "";
+const instagramOf = (o: StallOrder) => o.items[0]?.instagram || "";
+/** Sydney time, e.g. "10 Dec, 4:05 pm". */
+const sydney = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString("en-AU", { timeZone: "Australia/Sydney", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+    : "";
 
 function downloadCsv(name: string, header: string[], rows: unknown[][]) {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const blob = new Blob([[header.join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n")], { type: "text/csv" });
+  // A BOM, so Excel reads names with accents properly.
+  const blob = new Blob(["﻿" + [header.join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -55,100 +72,128 @@ async function copyText(text: string) {
   }
 }
 
+const igLink = (handle: string) => (
+  <a
+    href={`https://instagram.com/${handle.replace(/^@/, "")}`}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="text-muted-foreground underline underline-offset-2 ml-1.5"
+  >
+    {handle}
+  </a>
+);
+
 /**
- * Knots 3rd Space (83 Oxford St, 18–24 Dec): KNOTS X BLEKO tickets with the
- * guest list and check-in, and the brands who've booked a pop-up stall.
+ * Knots 3rd Space (83 Oxford St, 18–24 Dec): the RSVP list for the BLEKO
+ * Takeover (free entry) with check-in at the door and a download, and the
+ * brands who've booked a stall at the Local Brands Market.
  */
 const K3sPanel = () => {
-  const [orders, setOrders] = useState<Record<Product, K3sOrder[]>>({ bleko: [], stall: [] });
-  const [held, setHeld] = useState<Record<Product, number>>({ bleko: 0, stall: 0 });
-  const [open, setOpen] = useState<Product | null>(null);
+  const [rsvps, setRsvps] = useState<Rsvp[]>([]);
+  const [stalls, setStalls] = useState<StallOrder[]>([]);
+  const [heldStalls, setHeldStalls] = useState(0);
+  const [open, setOpen] = useState<List | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [switchedOff, setSwitchedOff] = useState<string[] | null>(null);
   const [reachable, setReachable] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
-    const since = Date.now() - HOLD_MS;
-    const next = { bleko: [] as K3sOrder[], stall: [] as K3sOrder[] };
-    const holding = { bleko: 0, stall: 0 };
-    for (const product of Object.keys(EVENTS) as Product[]) {
-      const { data, error } = await supabase
+    const [list, orders] = await Promise.all([
+      supabase.from("event_rsvps").select("id,name,email,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
+      supabase
         .from("orders")
         .select("id,items,status,customer_name,customer_email,customer_phone,total,created_at")
-        .contains("items", JSON.stringify([{ kind: "ticket", event: EVENTS[product] }]))
+        .contains("items", JSON.stringify([{ kind: "ticket", event: STALL_EVENT }]))
         .in("status", ["paid", "fulfilled", "refunded", "pending"])
-        .order("created_at", { ascending: false });
-      if (error) continue;
-      const rows = (data as unknown as K3sOrder[]) ?? [];
-      // Places held right now by people part-way through paying.
-      holding[product] = rows.filter((o) => o.status === "pending" && Date.parse(o.created_at) > since).reduce((n, o) => n + ticketCount(o), 0);
-      next[product] = rows.filter((o) => o.status !== "pending");
+        .order("created_at", { ascending: false }),
+    ]);
+    if (!list.error) setRsvps((list.data as Rsvp[]) ?? []);
+    if (!orders.error) {
+      const rows = (orders.data as unknown as StallOrder[]) ?? [];
+      const since = Date.now() - HOLD_MS;
+      // Stalls held right now by brands part-way through paying.
+      setHeldStalls(rows.filter((o) => o.status === "pending" && Date.parse(o.created_at) > since).reduce((n, o) => n + ticketCount(o), 0));
+      setStalls(rows.filter((o) => o.status !== "pending"));
     }
-    setOrders(next);
-    setHeld(holding);
   }, []);
 
   useEffect(() => {
     load();
+    // Kept current while it's open, so the door list picks up late RSVPs.
+    const id = setInterval(() => document.visibilityState === "visible" && load(), 30_000);
     supabase.functions
       .invoke("k3s-tickets", { body: { action: "availability" } })
-      .then(({ data, error }) => setReachable(!error && Boolean((data as { products?: unknown } | null)?.products)))
+      .then(({ data, error }) => setReachable(!error && Boolean((data as { rsvp?: unknown } | null)?.rsvp)))
       .catch(() => setReachable(false));
-    // The owner's sold-out switches (public/knots-3rd-space/controls.json, published with the site).
+    // The owner's switches (public/knots-3rd-space/controls.json, published with the site).
     fetch(`/knots-3rd-space/controls.json?t=${Date.now()}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((c: { sold_out?: string[]; all_sold_out?: boolean } | null) => {
         if (!c) return setSwitchedOff([]);
-        setSwitchedOff(c.all_sold_out ? ["bleko", "stall"] : (c.sold_out ?? []).filter((id) => id in EVENTS));
+        setSwitchedOff(c.all_sold_out ? ["bleko", "stall"] : (c.sold_out ?? []).filter((id) => id === "bleko" || id === "stall"));
       })
       .catch(() => setSwitchedOff(null));
+    return () => clearInterval(id);
   }, [load]);
 
-  const valid = (p: Product) => orders[p].filter((o) => o.status !== "refunded");
-  const count = (p: Product) => valid(p).reduce((n, o) => n + ticketCount(o), 0);
-  const taken = (p: Product) => valid(p).reduce((n, o) => n + (Number(o.total) || 0), 0);
-  const inside = valid("bleko").filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0);
+  const validStalls = stalls.filter((o) => o.status !== "refunded");
+  const stallCount = validStalls.reduce((n, o) => n + ticketCount(o), 0);
+  const stallTaken = validStalls.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const inside = rsvps.filter((r) => r.checked_in_at).length;
 
-  const shown = useMemo(() => {
-    if (!open) return [];
+  const shownRsvps = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = [...orders[open]].sort((a, b) =>
-      open === "stall" ? brandOf(a).localeCompare(brandOf(b)) : (a.customer_name || "").localeCompare(b.customer_name || ""),
-    );
-    if (!q) return list;
-    return list.filter((o) =>
-      [o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id), brandOf(o), instagramOf(o)].some((v) => v?.toLowerCase().includes(q)),
-    );
-  }, [orders, open, search]);
+    const list = [...rsvps].sort((a, b) => a.name.localeCompare(b.name));
+    return q ? list.filter((r) => [r.name, r.email, r.instagram, ticketRef(r.id)].some((v) => v?.toLowerCase().includes(q))) : list;
+  }, [rsvps, search]);
 
-  const toggleIn = async (o: K3sOrder) => {
-    const next = o.status === "fulfilled" ? "paid" : "fulfilled";
-    setBusy(o.id);
-    setOrders((all) => ({ ...all, bleko: all.bleko.map((x) => (x.id === o.id ? { ...x, status: next } : x)) }));
-    const { error } = await supabase.from("orders").update({ status: next }).eq("id", o.id);
+  const shownStalls = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = [...stalls].sort((a, b) => brandOf(a).localeCompare(brandOf(b)));
+    return q
+      ? list.filter((o) =>
+          [o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id), brandOf(o), instagramOf(o)].some((v) => v?.toLowerCase().includes(q)),
+        )
+      : list;
+  }, [stalls, search]);
+
+  const toggleIn = async (r: Rsvp) => {
+    const next = r.checked_in_at ? null : new Date().toISOString();
+    setBusy(r.id);
+    setRsvps((all) => all.map((x) => (x.id === r.id ? { ...x, checked_in_at: next } : x)));
+    const { error } = await supabase.from("event_rsvps").update({ checked_in_at: next }).eq("id", r.id);
     setBusy(null);
     if (error) {
-      setOrders((all) => ({ ...all, bleko: all.bleko.map((x) => (x.id === o.id ? { ...x, status: o.status } : x)) }));
+      setRsvps((all) => all.map((x) => (x.id === r.id ? { ...x, checked_in_at: r.checked_in_at } : x)));
       toast.error("Couldn't update", { description: error.message });
     }
   };
 
-  const exportCsv = () => {
-    if (open === "stall") {
-      downloadCsv(
-        "knots-3rd-space-stalls.csv",
-        ["brand", "instagram", "contact", "email", "phone", "ref", "status", "paid"],
-        shown.map((o) => [brandOf(o), instagramOf(o), o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id), o.status, Number(o.total).toFixed(2)]),
-      );
-    } else {
-      downloadCsv(
-        "knots-x-bleko-guest-list.csv",
-        ["name", "email", "phone", "tickets", "ref", "status", "paid"],
-        shown.map((o) => [o.customer_name, o.customer_email, o.customer_phone, ticketCount(o), ticketRef(o.id), o.status, Number(o.total).toFixed(2)]),
-      );
-    }
+  const remove = async (r: Rsvp) => {
+    if (!window.confirm(`Take ${r.name} off the BLEKO guest list?`)) return;
+    setBusy(r.id);
+    const { error } = await supabase.from("event_rsvps").delete().eq("id", r.id);
+    setBusy(null);
+    if (error) return toast.error("Couldn't remove", { description: error.message });
+    setRsvps((all) => all.filter((x) => x.id !== r.id));
+    toast.success(`${r.name} is off the list`);
   };
+
+  /** The whole list, whatever's typed in the search. */
+  const exportRsvps = () =>
+    downloadCsv(
+      "knots-3rd-space-bleko-rsvps.csv",
+      ["name", "email", "instagram", "ref", "rsvp'd (Sydney time)", "checked in (Sydney time)"],
+      [...rsvps].sort((a, b) => a.name.localeCompare(b.name)).map((r) => [r.name, r.email, r.instagram ?? "", ticketRef(r.id), sydney(r.created_at), sydney(r.checked_in_at)]),
+    );
+
+  const exportStalls = () =>
+    downloadCsv(
+      "knots-3rd-space-stalls.csv",
+      ["brand", "instagram", "contact", "email", "phone", "ref", "status", "paid"],
+      shownStalls.map((o) => [brandOf(o), instagramOf(o), o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id), o.status, Number(o.total).toFixed(2)]),
+    );
 
   const label = "font-body text-[10px] uppercase tracking-[0.12em] text-muted-foreground";
   const stat = (name: string, value: React.ReactNode) => (
@@ -157,129 +202,145 @@ const K3sPanel = () => {
       <p className="font-body text-[15px] mt-0.5">{value}</p>
     </div>
   );
-  const bar = (p: Product) => (
+  const bar = (name: string, count: number, size: number, full: string, off: boolean, note?: string) => (
     <div>
       <div className="flex justify-between font-body text-[11px]">
-        <span>{p === "stall" ? "Stalls" : "Tickets"}</span>
+        <span>{name}</span>
         <span className="text-muted-foreground">
-          {count(p)} / {CAPACITY[p]}
-          {count(p) >= CAPACITY[p] ? (p === "stall" ? " · fully booked" : " · sold out") : switchedOff?.includes(p) ? " · marked sold out" : ""}
+          {count} / {size}
+          {count >= size ? ` · ${full}` : off ? ` · marked ${full} by you` : ""}
         </span>
       </div>
       <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden" aria-hidden>
-        <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, (count(p) / CAPACITY[p]) * 100)}%` }} />
+        <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, (count / size) * 100)}%` }} />
       </div>
-      {held[p] > 0 && (
-        <p className="font-body text-[11px] text-muted-foreground mt-1">
-          {held[p]} held by {p === "stall" ? "brands" : "people"} paying right now.
-        </p>
-      )}
+      {note && <p className="font-body text-[11px] text-muted-foreground mt-1">{note}</p>}
     </div>
   );
-  const listToggle = (p: Product, text: string) => (
+  const listToggle = (which: List, text: string) => (
     <button
       type="button"
       onClick={() => {
-        setOpen((v) => (v === p ? null : p));
+        setOpen((v) => (v === which ? null : which));
         setSearch("");
       }}
-      aria-expanded={open === p}
+      aria-expanded={open === which}
       className="w-full flex items-center gap-1.5 font-body text-[12px] py-1.5"
     >
-      {open === p ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      {open === which ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
       {text}
     </button>
   );
+  const searchBox = (placeholder: string, extra?: React.ReactNode) => (
+    <div className="flex gap-2">
+      <Input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder={placeholder}
+        className="h-9 max-sm:h-11 flex-1 min-w-0 text-[12px] max-sm:text-[15px]"
+      />
+      {extra}
+    </div>
+  );
+  const empty = (text: string) => <p className="font-body text-[12px] text-muted-foreground py-4 text-center">{text}</p>;
 
-  const list = open && (
+  const guestList = (
     <div className="space-y-2">
-      <div className="flex gap-2">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={open === "stall" ? "Search brand, name, email, ref…" : "Search name, email, ref…"}
-          className="h-9 max-sm:h-11 flex-1 min-w-0 text-[12px] max-sm:text-[15px]"
-        />
+      {searchBox("Search name, email, Instagram, ref…")}
+      {shownRsvps.length === 0 ? (
+        empty(rsvps.length === 0 ? "Nobody's RSVP'd yet." : "Nobody matches that search.")
+      ) : (
+        <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
+          {shownRsvps.map((r) => {
+            const inDoor = Boolean(r.checked_in_at);
+            return (
+              <li key={r.id} className="px-4 py-2.5 flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-body text-[13px] truncate">
+                    {r.name}
+                    {r.instagram && igLink(r.instagram)}
+                  </p>
+                  <p className="font-body text-[11px] text-muted-foreground truncate">
+                    <span className="font-mono">{ticketRef(r.id)}</span> ·{" "}
+                    <a href={`mailto:${r.email}`} className="underline underline-offset-2">
+                      {r.email}
+                    </a>{" "}
+                    · {inDoor ? `in ${sydney(r.checked_in_at)}` : sydney(r.created_at)}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant={inDoor ? "default" : "outline"}
+                  onClick={() => toggleIn(r)}
+                  disabled={busy === r.id}
+                  className="h-9 max-sm:h-10 flex-shrink-0"
+                  aria-pressed={inDoor}
+                >
+                  {inDoor ? <Check className="w-4 h-4 mr-1" /> : null}
+                  {inDoor ? "In" : "Check in"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => remove(r)}
+                  disabled={busy === r.id}
+                  className="h-9 w-9 max-sm:h-10 max-sm:w-10 p-0 flex-shrink-0 text-muted-foreground"
+                  aria-label={`Take ${r.name} off the list`}
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+
+  const stallList = (
+    <div className="space-y-2">
+      {searchBox(
+        "Search brand, name, email, ref…",
         <Button
           size="sm"
           variant="outline"
-          onClick={exportCsv}
-          disabled={shown.length === 0}
+          onClick={exportStalls}
+          disabled={shownStalls.length === 0}
           className="h-9 max-sm:h-11 max-sm:w-11 max-sm:p-0"
-          aria-label={open === "stall" ? "Export stall bookings" : "Export guest list"}
+          aria-label="Export stall bookings"
         >
           <Download className="w-4 h-4" />
-        </Button>
-      </div>
-      {shown.length === 0 ? (
-        <p className="font-body text-[12px] text-muted-foreground py-4 text-center">
-          {orders[open].length === 0 ? (open === "stall" ? "No stalls booked yet." : "No tickets sold yet.") : "Nobody matches that search."}
-        </p>
+        </Button>,
+      )}
+      {shownStalls.length === 0 ? (
+        empty(stalls.length === 0 ? "No stalls booked yet." : "Nobody matches that search.")
       ) : (
         <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
-          {shown.map((o) => {
+          {shownStalls.map((o) => {
             const refunded = o.status === "refunded";
-            if (open === "stall") {
-              const ig = instagramOf(o);
-              return (
-                <li key={o.id} className="px-4 py-2.5">
-                  <p className={`font-body text-[13px] truncate ${refunded ? "line-through text-muted-foreground" : ""}`}>
-                    {brandOf(o) || "(no brand name)"}
-                    {ig && (
-                      <a
-                        href={`https://instagram.com/${ig.replace(/^@/, "")}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-muted-foreground underline underline-offset-2 ml-1.5"
-                      >
-                        {ig}
-                      </a>
-                    )}
-                  </p>
-                  <p className="font-body text-[11px] text-muted-foreground truncate">
-                    <span className="font-mono">{ticketRef(o.id)}</span> · {o.customer_name} ·{" "}
-                    <a href={`mailto:${o.customer_email}`} className="underline underline-offset-2">
-                      {o.customer_email}
-                    </a>
-                    {o.customer_phone && (
-                      <>
-                        {" · "}
-                        <a href={`tel:${o.customer_phone}`} className="underline underline-offset-2">
-                          {o.customer_phone}
-                        </a>
-                      </>
-                    )}
-                    {refunded ? " · refunded" : ""}
-                  </p>
-                </li>
-              );
-            }
-            const inDoor = o.status === "fulfilled";
+            const ig = instagramOf(o);
             return (
-              <li key={o.id} className="px-4 py-2.5 flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className={`font-body text-[13px] truncate ${refunded ? "line-through text-muted-foreground" : ""}`}>
-                    {o.customer_name} <span className="text-muted-foreground">× {ticketCount(o)}</span>
-                  </p>
-                  <p className="font-body text-[11px] text-muted-foreground truncate">
-                    <span className="font-mono">{ticketRef(o.id)}</span> · {o.customer_email}
-                    {refunded ? " · refunded" : ""}
-                  </p>
-                </div>
-                {!refunded && (
-                  <Button
-                    size="sm"
-                    variant={inDoor ? "default" : "outline"}
-                    onClick={() => toggleIn(o)}
-                    disabled={busy === o.id}
-                    className="h-9 max-sm:h-10 flex-shrink-0"
-                    aria-pressed={inDoor}
-                  >
-                    {inDoor ? <Check className="w-4 h-4 mr-1" /> : null}
-                    {inDoor ? "In" : "Check in"}
-                  </Button>
-                )}
+              <li key={o.id} className="px-4 py-2.5">
+                <p className={`font-body text-[13px] truncate ${refunded ? "line-through text-muted-foreground" : ""}`}>
+                  {brandOf(o) || "(no brand name)"}
+                  {ig && igLink(ig)}
+                </p>
+                <p className="font-body text-[11px] text-muted-foreground truncate">
+                  <span className="font-mono">{ticketRef(o.id)}</span> · {o.customer_name} ·{" "}
+                  <a href={`mailto:${o.customer_email}`} className="underline underline-offset-2">
+                    {o.customer_email}
+                  </a>
+                  {o.customer_phone && (
+                    <>
+                      {" · "}
+                      <a href={`tel:${o.customer_phone}`} className="underline underline-offset-2">
+                        {o.customer_phone}
+                      </a>
+                    </>
+                  )}
+                  {refunded ? " · refunded" : ""}
+                </p>
               </li>
             );
           })}
@@ -321,49 +382,64 @@ const K3sPanel = () => {
 
       {reachable === false && (
         <p className="font-body text-[11px] text-muted-foreground">
-          Ticket and stall sales aren't switched on yet (the k3s-tickets function isn't deployed).
+          RSVPs and stall bookings aren't switched on yet (the k3s-tickets function isn't up to date).
         </p>
       )}
 
-      <p className="font-body text-[12px] font-medium flex items-center gap-1.5 pt-1">
-        <Ticket className="w-3.5 h-3.5" /> KNOTS X BLEKO · Sat 19 Dec, night
-      </p>
-      <div className="grid grid-cols-3 gap-2">
-        {stat("Sold", (
+      <div className="flex items-start justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+            <ListChecks className="w-3.5 h-3.5 flex-shrink-0" /> BLEKO Takeover · RSVPs
+          </p>
+          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Sat 19 Dec, 8pm–2am · free entry</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={exportRsvps} disabled={rsvps.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label="Download the BLEKO guest list">
+          <Download className="w-4 h-4 mr-1.5" />
+          Download list
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {stat("RSVPs", (
           <>
-            {count("bleko")}
-            <span className="text-muted-foreground text-[12px]"> / {CAPACITY.bleko}</span>
+            {rsvps.length}
+            <span className="text-muted-foreground text-[12px]"> / {LIST_SIZE}</span>
           </>
         ))}
-        {stat("Taken", money(taken("bleko")))}
         {stat("Checked in", inside)}
       </div>
-      {bar("bleko")}
-      {listToggle("bleko", `Guest list (${valid("bleko").length} order${valid("bleko").length === 1 ? "" : "s"})`)}
-      {open === "bleko" && list}
+      {bar("Guest list", rsvps.length, LIST_SIZE, "full", Boolean(switchedOff?.includes("bleko")))}
+      {listToggle("bleko", `Guest list (${rsvps.length})`)}
+      {open === "bleko" && guestList}
 
       <p className="font-body text-[12px] font-medium flex items-center gap-1.5 pt-2 border-t border-border">
-        <Store className="w-3.5 h-3.5" /> Pop-up stalls · Sun 20 Dec
+        <Store className="w-3.5 h-3.5" /> Local Brands Market stalls · Sun 20 Dec
       </p>
       <div className="grid grid-cols-2 gap-2">
         {stat("Booked", (
           <>
-            {count("stall")}
-            <span className="text-muted-foreground text-[12px]"> / {CAPACITY.stall}</span>
+            {stallCount}
+            <span className="text-muted-foreground text-[12px]"> / {STALLS}</span>
           </>
         ))}
-        {stat("Taken", money(taken("stall")))}
+        {stat("Taken", money(stallTaken))}
       </div>
-      {bar("stall")}
-      {listToggle("stall", `Brands (${valid("stall").length})`)}
-      {open === "stall" && list}
+      {bar(
+        "Stalls",
+        stallCount,
+        STALLS,
+        "fully booked",
+        Boolean(switchedOff?.includes("stall")),
+        heldStalls > 0 ? `${heldStalls} held by brands paying right now.` : undefined,
+      )}
+      {listToggle("stall", `Brands (${validStalls.length})`)}
+      {open === "stall" && stallList}
 
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
-            ? `Marked sold out by you: ${switchedOff.map((p) => NAMES[p as Product]).join(", ")}. `
+            ? `Switched off by you: ${switchedOff.map((p) => (p === "bleko" ? "new BLEKO RSVPs" : "stall bookings")).join(", ")}. `
             : ""}
-          Ask Claude to mark tickets or stalls sold out, or put them back on sale.
+          Ask Claude to close RSVPs or stall bookings, or open them again.
         </p>
       )}
     </section>
