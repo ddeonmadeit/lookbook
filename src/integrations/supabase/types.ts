@@ -98,6 +98,36 @@ export type Database = {
         }
         Relationships: []
       }
+      event_rsvps: {
+        Row: {
+          id: string
+          event: string
+          name: string
+          email: string
+          instagram: string | null
+          created_at: string
+          checked_in_at: string | null
+        }
+        Insert: {
+          id?: string
+          event: string
+          name: string
+          email: string
+          instagram?: string | null
+          created_at?: string
+          checked_in_at?: string | null
+        }
+        Update: {
+          id?: string
+          event?: string
+          name?: string
+          email?: string
+          instagram?: string | null
+          created_at?: string
+          checked_in_at?: string | null
+        }
+        Relationships: []
+      }
       restock_reminders: {
         Row: {
           id: string

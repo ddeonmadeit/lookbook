@@ -179,27 +179,37 @@ then `cat f*.webp > rooftop-frames.bin`. Playing a clip from memory needs
 ## Knots 3rd Space (knotsss.com/knots-3rd-space)
 
 A public, searchable page for the week at 83 Oxford St, Sydney (18–24 Dec
-2026): one card per day, each with its flyer and what's on, day to night. It
-opens past the countdown, like the NYE page, and has its own HTML (title,
-description, link preview `public/knots-3rd-space/og.png`).
+2026): one card per day, each with its flyer, its name from the schedule
+(Paint & Sip Art Exhibition, BLEKO Takeover, Local Brands Market) and its
+sessions with times. 21–24 Dec are to be announced, pointing people to
+@knots.raw to bring their own event. It opens past the countdown, like the
+NYE page, and has its own HTML (title, description, link preview
+`public/knots-3rd-space/og.png`).
 
-- **What's on** lives in `src/lib/k3s.ts` (`DAYS`): titles, blurbs, times
-  (shown as "Day · 12pm–5pm"; without one the page just says Day / Sunset /
-  Night) and flyers (`flyer: null` shows a black placeholder; drop the image
-  in `src/assets/k3s/` and import it).
-- **Two things are for sale**, by the `k3s-tickets` function, in Stripe's form
-  on the page (Apple Pay included): **KNOTS X BLEKO party tickets** ($10, 200 in
-  all, as many per order as people like) and **brand stalls** at the local
-  brands pop-up on the 20th ($150, 10 in all, one per booking; Stripe asks for
-  the brand name, its Instagram and a phone number). Everything else is free.
-  The page never shows how many are left; ticket sales close at 4am on the
-  20th, stall bookings at midnight before the pop-up. Prices, sizes and those
-  times are at the top of `supabase/functions/k3s-tickets/index.ts` (the
-  dashboard's copy of the sizes is in `K3sPanel.tsx`).
-- **Orders → Knots 3rd Space** in the dashboard: tickets sold, money taken,
-  the guest list with check-in, and the booked brands (name, Instagram,
-  contact, email, phone), each with a CSV export. These orders stay out of the
-  store's orders list and the NYE panel.
-- **Marking sold out by hand:** `public/knots-3rd-space/controls.json` — put
-  `"bleko"` and/or `"stall"` in `sold_out`, or set `all_sold_out`, and push to
-  the live branch. Like NYE's, these switches can only stop sales.
+- **What's on** lives in `src/lib/k3s.ts` (`DAYS`): day names, sessions,
+  times (shown as "Day · 12pm–6pm"; without one the page just says Day /
+  Sunset / Night) and flyers (`flyer: null` shows a black placeholder; drop
+  the image in `src/assets/k3s/` and import it).
+- **The BLEKO Takeover night is free with an RSVP.** The RSVP button opens a
+  short form (name, email, Instagram optional); the `k3s-tickets` function
+  checks it and adds the person to `event_rsvps` (one RSVP per email; doing it
+  again updates their details and keeps their ref). The list stops at 200 and
+  closes at 2am on the 20th; the page never says how many are on it. The
+  person sees "You're on the list" with their ref, kept on their phone.
+  (It was $10 tickets until 10 Dec; none were bought.)
+- **Brand stalls** at the Local Brands Market on the 20th are paid for in
+  Stripe's form on the page (Apple Pay included): $50 each, 10 in all, one per
+  booking; Stripe asks for the brand name, its Instagram and a phone number.
+  Bookings close at midnight before the market. Everything else is free.
+  Prices, sizes and closing times are at the top of
+  `supabase/functions/k3s-tickets/index.ts` (the dashboard's copy of the sizes
+  is in `K3sPanel.tsx`).
+- **Orders → Knots 3rd Space** in the dashboard: the BLEKO guest list (RSVPs
+  out of 200, check-in at the door, taking a name off, and **Download list** for
+  a CSV of everyone), and the booked brands (name, Instagram, contact, email,
+  phone, money taken) with their own CSV. The RSVP list is its own table, only
+  readable by dashboard users, and isn't added to Contacts.
+- **Switching things off by hand:** `public/knots-3rd-space/controls.json` —
+  put `"bleko"` (stops new RSVPs; the list shows as full) and/or `"stall"` in
+  `sold_out`, or set `all_sold_out`, and push to the live branch. Like NYE's,
+  these switches can only stop things.

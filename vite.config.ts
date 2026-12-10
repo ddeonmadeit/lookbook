@@ -104,7 +104,7 @@ const k3sPage = () =>
     dir: "knots-3rd-space",
     title: "Knots 3rd Space — 83 Oxford St, Sydney · 18–24 Dec",
     description:
-      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026. KNOTS X BLEKO party tickets and pop-up stalls for Sydney brands.",
+      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026: a paint & sip art exhibition, the BLEKO Takeover (free, RSVP) and a local brands market.",
     image: "og.png",
     background: "#271c15",
   });

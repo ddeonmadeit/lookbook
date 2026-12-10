@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
@@ -13,17 +13,24 @@ import {
   type K3sBooking,
   type K3sDay,
   type K3sEvent,
+  type K3sRsvp,
   type ProductId,
   dayLabel,
-  maxPerOrder,
   priceOf,
+  rsvpState,
   saleState,
   saveBooking,
+  saveRsvp,
   savedBookings,
+  savedRsvps,
 } from "@/lib/k3s";
 
 /** The page's dark brown: the KNOTS icon's (cream on brown). */
 const BROWN = "#271c15";
+
+/** The BLEKO night, as the RSVP sheet names it. */
+const BLEKO_NIGHT = "BLEKO Takeover · Sat 19 Dec";
+const BLEKO_HOURS = "8pm–2am";
 
 /**
  * supabase.functions.invoke() reports any non-2xx as a generic error and
@@ -64,11 +71,11 @@ interface Session {
   clientSecret: string;
   publishableKey: string;
   sessionId: string;
-  quantity: number;
   total: number;
 }
 
-type Messages = Partial<Record<ProductId, string | null>>;
+/** What's said under the stall button, or under the RSVP button. */
+type Messages = Partial<Record<"stall" | "bleko", string | null>>;
 
 function Flyer({ day }: { day: K3sDay }) {
   const { weekday, date } = dayLabel(day.date);
@@ -83,59 +90,184 @@ function Flyer({ day }: { day: K3sDay }) {
   );
 }
 
-function Stub({ booking, fresh }: { booking: K3sBooking; fresh: boolean }) {
-  const stall = booking.product === "stall";
+function StallStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean }) {
   return (
     <div className={`k3s-stub${fresh ? " is-fresh" : ""}`}>
       <div className="k3s-stub-head">
-        <span className="k3s-stub-label">{stall ? "Your stall" : "Your ticket"}</span>
-        <span className="k3s-stub-in">{stall ? "Booked" : "You're in"}</span>
+        <span className="k3s-stub-label">Your stall</span>
+        <span className="k3s-stub-in">Booked</span>
       </div>
       <dl className="k3s-stub-grid">
         <div>
-          <dt>{stall ? "Brand" : "Name"}</dt>
-          <dd>{stall ? booking.brand || booking.name || "Your brand" : booking.name || "Ticket holder"}</dd>
+          <dt>Brand</dt>
+          <dd>{booking.brand || booking.name || "Your brand"}</dd>
         </div>
         <div>
-          <dt>{stall ? "Stall" : "Admits"}</dt>
+          <dt>Stall</dt>
           <dd>{booking.quantity}</dd>
         </div>
         <div>
-          <dt>{stall ? "Instagram" : "Paid"}</dt>
-          <dd>{stall ? booking.instagram || "—" : dollars(booking.total)}</dd>
+          <dt>Instagram</dt>
+          <dd>{booking.instagram || "—"}</dd>
         </div>
         <div>
           <dt>Ref</dt>
           <dd className="k3s-mono">{booking.ref}</dd>
         </div>
       </dl>
-      <p className="k3s-stub-note">
-        {stall ? "We'll be in touch before the day about setting up." : "Show this screen or give your name at the door."}
-      </p>
+      <p className="k3s-stub-note">We'll be in touch before the day about setting up.</p>
     </div>
+  );
+}
+
+function RsvpStub({ rsvp, fresh }: { rsvp: K3sRsvp; fresh: boolean }) {
+  return (
+    <div className={`k3s-stub${fresh ? " is-fresh" : ""}`}>
+      <div className="k3s-stub-head">
+        <span className="k3s-stub-label">Your RSVP</span>
+        <span className="k3s-stub-in">On the list</span>
+      </div>
+      <dl className="k3s-stub-grid">
+        <div>
+          <dt>Name</dt>
+          <dd>{rsvp.name}</dd>
+        </div>
+        <div>
+          <dt>Ref</dt>
+          <dd className="k3s-mono">{rsvp.ref}</dd>
+        </div>
+      </dl>
+      <p className="k3s-stub-note">Free entry. Show this screen or give your name at the door.</p>
+    </div>
+  );
+}
+
+/** Name, email and (if they like) Instagram: all an RSVP needs. */
+function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [extra, setExtra] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true });
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    if (!name.trim()) return setError("Add your name.");
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email address.");
+    setSending(true);
+    setError(null);
+    const { data, error: failed } = await k3s<{ status: "confirmed" | "already"; rsvp: K3sRsvp }>({
+      action: "rsvp",
+      event: "bleko",
+      name,
+      email,
+      instagram,
+      extra,
+    });
+    setSending(false);
+    if (failed || !data?.rsvp) return setError(failed ?? "Something went wrong — please try again.");
+    onDone(data.rsvp, data.status === "already");
+  };
+
+  return (
+    <form className="k3s-form" onSubmit={submit} noValidate>
+      <label className="k3s-field">
+        <span>Name</span>
+        <input
+          ref={first}
+          className="k3s-input"
+          type="text"
+          name="name"
+          autoComplete="name"
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Your name"
+          required
+        />
+      </label>
+      <label className="k3s-field">
+        <span>Email</span>
+        <input
+          className="k3s-input"
+          type="email"
+          name="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          required
+        />
+      </label>
+      <label className="k3s-field">
+        <span>
+          Instagram <em>optional</em>
+        </span>
+        <input
+          className="k3s-input"
+          type="text"
+          name="instagram"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={60}
+          value={instagram}
+          onChange={(e) => setInstagram(e.target.value)}
+          placeholder="@yourhandle"
+        />
+      </label>
+      {/* People never see this; bots fill in every field. */}
+      <label className="k3s-hp" aria-hidden="true">
+        Leave this empty
+        <input type="text" name="extra" tabIndex={-1} autoComplete="off" value={extra} onChange={(e) => setExtra(e.target.value)} />
+      </label>
+      {error && (
+        <p className="k3s-form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="k3s-btn is-primary is-wide" disabled={sending}>
+        {sending ? "Sending…" : "RSVP"}
+      </button>
+      <p className="k3s-form-note">Free entry. Your name goes on the list for the door; we'll only use your email about this night.</p>
+    </form>
   );
 }
 
 /**
  * Knots 3rd Space: a week at 83 Oxford St. One card per day, each with its
- * flyer and what's on, day and night. Party tickets and brand stalls are paid
- * for right here, in Stripe's form; everything else is free.
+ * flyer and what's on, from the schedule. Brand stalls at the market are paid
+ * for right here, in Stripe's form; the BLEKO night is free with an RSVP;
+ * everything else is free and open.
  */
 const Knots3rdSpace = () => {
   const [availability, setAvailability] = useState<K3sAvailability | null>(null);
   const [failed, setFailed] = useState(false);
-  const [quantity, setQuantity] = useState(1);
-  // What's typed in the quantity box while it's being edited (it may be empty mid-edit).
-  const [qtyText, setQtyText] = useState<string | null>(null);
   const [starting, setStarting] = useState<ProductId | null>(null);
   const [confirming, setConfirming] = useState<ProductId | null>(null);
   const [messages, setMessages] = useState<Messages>({});
   const [session, setSession] = useState<Session | null>(null);
+  const [rsvpOpen, setRsvpOpen] = useState(false);
   const [bookings, setBookings] = useState<K3sBooking[]>(() => savedBookings());
+  const [rsvps, setRsvps] = useState<K3sRsvp[]>(() => savedRsvps());
   const [freshRef, setFreshRef] = useState<string | null>(null);
-  const stubRefs = useRef<Partial<Record<ProductId, HTMLDivElement | null>>>({});
+  const stubRefs = useRef<Partial<Record<keyof Messages, HTMLDivElement | null>>>({});
 
-  const say = (product: ProductId, message: string | null) => setMessages((m) => ({ ...m, [product]: message }));
+  const say = (key: keyof Messages, message: string | null) => setMessages((m) => ({ ...m, [key]: message }));
+  const showStubs = (key: keyof Messages) =>
+    setTimeout(() => stubRefs.current[key]?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
 
   // Page identity: its own title, brown browser chrome, and the page scrolls as the document
   // itself, which is smoother on phones (the rest of the site scrolls inside a fixed box).
@@ -165,7 +297,7 @@ const Knots3rdSpace = () => {
     setAvailability(data);
   }, []);
 
-  // What's on sale, kept fresh while the page is open and on screen.
+  // What's open, kept fresh while the page is open and on screen.
   useEffect(() => {
     refresh();
     const id = setInterval(() => document.visibilityState === "visible" && refresh(), 30_000);
@@ -176,11 +308,6 @@ const Knots3rdSpace = () => {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
-
-  const limit = maxPerOrder(availability, "bleko");
-  useEffect(() => {
-    if (quantity > limit) setQuantity(limit);
-  }, [limit, quantity]);
 
   const confirm = useCallback(
     async (sessionId: string, product: ProductId | null) => {
@@ -194,15 +321,14 @@ const Knots3rdSpace = () => {
             setBookings(saveBooking(booking));
             setFreshRef(booking.ref);
             say(booking.product, null);
-            setTimeout(() => stubRefs.current[booking.product]?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+            showStubs(booking.product);
             refresh();
             return;
           }
           if (data?.status === "expired") break;
           await new Promise((r) => setTimeout(r, 1500));
         }
-        const where: ProductId = product ?? "bleko";
-        say(where, "We couldn't confirm that payment yet. If you were charged, you're booked — reload this page in a minute.");
+        say(product ?? "stall", "We couldn't confirm that payment yet. If you were charged, you're booked — reload this page in a minute.");
       } finally {
         setConfirming(null);
       }
@@ -221,13 +347,12 @@ const Knots3rdSpace = () => {
 
   const start = async (product: ProductId) => {
     if (saleState(availability, failed, product) !== "on-sale" || starting || confirming) return;
-    const qty = product === "stall" ? 1 : quantity;
     setStarting(product);
     say(product, null);
-    const { data, error } = await k3s<{ client_secret: string; publishable_key: string; session_id: string; quantity: number; total: number }>({
+    const { data, error } = await k3s<{ client_secret: string; publishable_key: string; session_id: string; total: number }>({
       action: "checkout",
       product,
-      quantity: qty,
+      quantity: 1,
       return_url: `${window.location.origin}/knots-3rd-space/`,
     });
     setStarting(null);
@@ -241,26 +366,28 @@ const Knots3rdSpace = () => {
       clientSecret: data.client_secret,
       publishableKey: data.publishable_key,
       sessionId: data.session_id,
-      quantity: data.quantity ?? qty,
-      total: data.total ?? priceOf(availability, product) * qty,
+      total: data.total ?? priceOf(availability, product),
     });
   };
 
   const closeSheet = useCallback(() => {
+    setRsvpOpen(false);
     setSession((s) => {
-      // Give the places back now rather than when the payment form times out.
+      // Give the stall back now rather than when the payment form times out.
       if (s) k3s({ action: "release", session_id: s.sessionId }).then(() => refresh());
       return null;
     });
   }, [refresh]);
 
-  // The page behind the payment sheet stays put.
+  const sheetOpen = Boolean(session) || rsvpOpen;
+
+  // The page behind a sheet stays put.
   useEffect(() => {
-    document.documentElement.classList.toggle("k3s-locked", Boolean(session));
-  }, [session]);
+    document.documentElement.classList.toggle("k3s-locked", sheetOpen);
+  }, [sheetOpen]);
 
   // If the payment form can't load (a dropped connection, a blocker), say so rather than leave
-  // an empty sheet, and give the places back.
+  // an empty sheet, and give the stall back.
   useEffect(() => {
     if (!session) return;
     let current = true;
@@ -276,11 +403,11 @@ const Knots3rdSpace = () => {
   }, [session, closeSheet]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!sheetOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeSheet();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [session, closeSheet]);
+  }, [sheetOpen, closeSheet]);
 
   const onComplete = useCallback(() => {
     setSession((s) => {
@@ -294,24 +421,18 @@ const Knots3rdSpace = () => {
     [session, onComplete],
   );
 
-  const blekoState = saleState(availability, failed, "bleko");
-  const stallState = saleState(availability, failed, "stall");
-  const blekoPrice = priceOf(availability, "bleko");
-  const stallPrice = priceOf(availability, "stall");
-  const mine = (product: ProductId) => bookings.filter((b) => b.product === product);
+  const onRsvp = (rsvp: K3sRsvp, already: boolean) => {
+    setRsvps(saveRsvp(rsvp));
+    setFreshRef(rsvp.ref);
+    setRsvpOpen(false);
+    say("bleko", already ? "You were already on the list — we've updated your details." : null);
+    showStubs("bleko");
+    refresh();
+  };
 
-  const ticketLabel =
-    blekoState === "sold-out"
-      ? "Sold out"
-      : blekoState === "closed"
-        ? "Sales closed"
-        : blekoState === "unavailable"
-          ? "On sale soon"
-          : confirming === "bleko"
-            ? "Confirming…"
-            : starting === "bleko"
-              ? "Opening…"
-              : `${mine("bleko").length ? "Buy more" : "Get tickets"} · ${dollars(blekoPrice * quantity)}`;
+  const stallState = saleState(availability, failed, "stall");
+  const stallPrice = priceOf(availability, "stall");
+  const listState = rsvpState(availability, failed, "bleko");
 
   const stallLabel =
     stallState === "sold-out"
@@ -326,84 +447,72 @@ const Knots3rdSpace = () => {
               ? "Opening…"
               : `Book a stall · ${dollars(stallPrice)}`;
 
-  const tickets = (
-    <div className="k3s-sale" data-product="bleko">
-      <p className="k3s-tag is-paid">{dollars(blekoPrice)} entry · tickets</p>
-      {mine("bleko").length > 0 && (
-        <div className="k3s-stubs" ref={(el) => {
+  const rsvpLabel =
+    listState === "full"
+      ? "Guest list full"
+      : listState === "closed"
+        ? "RSVPs closed"
+        : listState === "unavailable"
+          ? "RSVPs open soon"
+          : rsvps.length
+            ? "RSVP someone else"
+            : "RSVP";
+
+  const rsvpBlock = (
+    <div className="k3s-rsvp" data-rsvp="bleko">
+      <p className="k3s-tag is-paid">Free entry · RSVP</p>
+      {rsvps.length > 0 && (
+        <div
+          className="k3s-stubs"
+          ref={(el) => {
             stubRefs.current.bleko = el;
-          }}>
-          {mine("bleko").map((b) => (
-            <Stub key={b.ref} booking={b} fresh={b.ref === freshRef} />
+          }}
+        >
+          {rsvps.map((r) => (
+            <RsvpStub key={r.ref} rsvp={r} fresh={r.ref === freshRef} />
           ))}
         </div>
       )}
-      <div className="k3s-buy">
-        {blekoState === "on-sale" && (
-          <div className="k3s-stepper" role="group" aria-label="Number of tickets">
-            <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="One fewer ticket">
-              −
-            </button>
-            <input
-              className="k3s-qty"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              aria-label="Number of tickets"
-              value={qtyText ?? String(quantity)}
-              onFocus={(e) => {
-                setQtyText(String(quantity));
-                e.currentTarget.select();
-              }}
-              onChange={(e) => {
-                const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
-                setQtyText(digits);
-                const n = Number(digits);
-                if (n >= 1) setQuantity(Math.min(limit, n));
-              }}
-              onBlur={() => setQtyText(null)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-            <button type="button" onClick={() => setQuantity((q) => Math.min(limit, q + 1))} disabled={quantity >= limit} aria-label="One more ticket">
-              +
-            </button>
-          </div>
-        )}
-        <button
-          type="button"
-          className="k3s-btn is-primary"
-          onClick={() => start("bleko")}
-          disabled={blekoState !== "on-sale" || Boolean(starting || confirming)}
-        >
-          {ticketLabel}
-        </button>
-      </div>
+      <button
+        type="button"
+        className={`k3s-btn is-wide ${rsvps.length ? "is-outline" : "is-primary"}`}
+        onClick={() => {
+          say("bleko", null);
+          setRsvpOpen(true);
+        }}
+        disabled={listState !== "open"}
+      >
+        {rsvpLabel}
+      </button>
       {messages.bleko && (
-        <p className="k3s-message" role="alert">
+        <p className="k3s-message" role="status">
           {messages.bleko}
         </p>
       )}
     </div>
   );
 
-  const stalls = (
+  const stallsBlock = (
     <div className="k3s-sellers" data-product="stall">
       <p className="k3s-sellers-label">For brands</p>
       <p className="k3s-sellers-text">
-        Got a Sydney clothing brand? Book a stall for the day: {dollars(stallPrice)}, one stall per booking.
+        Got a vintage or local clothing brand? Book a stall for the day: {dollars(stallPrice)}, one stall per booking.
       </p>
-      {mine("stall").length > 0 && (
-        <div className="k3s-stubs" ref={(el) => {
+      {bookings.length > 0 && (
+        <div
+          className="k3s-stubs"
+          ref={(el) => {
             stubRefs.current.stall = el;
-          }}>
-          {mine("stall").map((b) => (
-            <Stub key={b.ref} booking={b} fresh={b.ref === freshRef} />
+          }}
+        >
+          {bookings.map((b) => (
+            <StallStub key={b.ref} booking={b} fresh={b.ref === freshRef} />
           ))}
         </div>
       )}
       <button
         type="button"
-        className="k3s-btn is-outline"
+        className="k3s-btn is-outline is-wide"
         onClick={() => start("stall")}
         disabled={stallState !== "on-sale" || Boolean(starting || confirming)}
       >
@@ -424,17 +533,12 @@ const Knots3rdSpace = () => {
         {SLOTS[e.slot]}
         {e.time ? ` · ${e.time}` : ""}
       </p>
-      <h3 className="k3s-event-title">{e.title}</h3>
+      <h4 className="k3s-event-title">{e.title}</h4>
       {e.blurb && <p className="k3s-event-blurb">{e.blurb}</p>}
-      {e.entry === "free" ? <p className="k3s-tag">Free entry</p> : tickets}
-      {e.stalls && stalls}
+      {e.entry === "rsvp" ? rsvpBlock : <p className="k3s-tag">Free entry</p>}
+      {e.stalls && stallsBlock}
     </section>
   );
-
-  const sheetTitle =
-    session?.product === "stall"
-      ? "Pop-up stall · Sun 20 Dec"
-      : `KNOTS X BLEKO · ${session?.quantity ?? 1} ${session?.quantity === 1 ? "ticket" : "tickets"}`;
 
   return (
     <div className="k3s">
@@ -466,13 +570,19 @@ const Knots3rdSpace = () => {
           {DAYS.map((day, i) => {
             const { weekday, date } = dayLabel(day.date);
             return (
-              <article key={day.date} className="k3s-day k3s-rise" style={{ "--i": i + 2 } as CSSProperties} aria-label={`${weekday} ${date}`}>
+              <article
+                key={day.date}
+                className="k3s-day k3s-rise"
+                style={{ "--i": i + 2 } as CSSProperties}
+                aria-label={`${weekday} ${date}: ${day.title}`}
+              >
                 <Flyer day={day} />
                 <div className="k3s-day-body">
                   <h2 className="k3s-date">
                     <span className="k3s-date-wd">{weekday}</span>{" "}
                     <span className="k3s-date-dm">{date}</span>
                   </h2>
+                  <h3 className="k3s-day-title">{day.title}</h3>
                   {day.events.map(eventRow)}
                 </div>
               </article>
@@ -480,9 +590,15 @@ const Knots3rdSpace = () => {
           })}
         </div>
 
-        <p className="k3s-more k3s-rise" style={{ "--i": DAYS.length + 2 } as CSSProperties}>
-          <span>{K3S.more}</span> More to be announced
-        </p>
+        <section className="k3s-more k3s-rise" style={{ "--i": DAYS.length + 2 } as CSSProperties} aria-label={`${K3S.more}: to be announced`}>
+          <p className="k3s-more-head">
+            <span>{K3S.more}</span> To be announced
+          </p>
+          <p className="k3s-more-text">This could be yours: your ideas, your event, free to book.</p>
+          <a className="k3s-more-link" href={`https://instagram.com/${K3S.instagram}`} target="_blank" rel="noopener noreferrer">
+            Reach out: @{K3S.instagram}
+          </a>
+        </section>
       </main>
 
       <footer className="k3s-footer">
@@ -491,25 +607,34 @@ const Knots3rdSpace = () => {
         </a>
       </footer>
 
-      {session && checkoutOptions && (
-        <div className="k3s-sheet-wrap" role="dialog" aria-modal="true" aria-label={session.product === "stall" ? "Book your stall" : "Pay for your tickets"}>
+      {sheetOpen && (
+        <div
+          className="k3s-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label={session ? "Book your stall" : "RSVP for the BLEKO Takeover"}
+        >
           <button type="button" className="k3s-sheet-backdrop" aria-label="Close" onClick={closeSheet} />
           <div className="k3s-sheet">
             <div className="k3s-sheet-head">
               <div>
-                <p className="k3s-sheet-title">{sheetTitle}</p>
+                <p className="k3s-sheet-title">{session ? "Market stall · Sun 20 Dec" : BLEKO_NIGHT}</p>
                 <p className="k3s-sheet-sub">
-                  {dollars(session.total)} AUD · {session.product === "stall" ? "add your brand below" : "held for 30 minutes"}
+                  {session ? `${dollars(session.total)} AUD · add your brand below` : `${BLEKO_HOURS} · free entry, RSVP below`}
                 </p>
               </div>
               <button type="button" className="k3s-sheet-close" onClick={closeSheet} aria-label="Close">
                 ×
               </button>
             </div>
-            <div className="k3s-sheet-body">
-              <EmbeddedCheckoutProvider stripe={stripeFor(session.publishableKey)} options={checkoutOptions}>
-                <EmbeddedCheckout />
-              </EmbeddedCheckoutProvider>
+            <div className={`k3s-sheet-body${session ? "" : " is-form"}`}>
+              {session && checkoutOptions ? (
+                <EmbeddedCheckoutProvider stripe={stripeFor(session.publishableKey)} options={checkoutOptions}>
+                  <EmbeddedCheckout />
+                </EmbeddedCheckoutProvider>
+              ) : (
+                <RsvpForm onDone={onRsvp} />
+              )}
             </div>
           </div>
         </div>
@@ -582,6 +707,7 @@ const STYLE = `
   .k3s-date { margin: 0; display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; }
   .k3s-date-wd { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--taupe); }
   .k3s-date-dm { font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: -0.02em; color: var(--bone); }
+  .k3s-day-title { margin: 8px 0 0; font-weight: 700; font-size: 22px; line-height: 1.05; letter-spacing: -0.01em; text-transform: uppercase; color: var(--bone); }
 
   .k3s-event { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .k3s-slot { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--taupe); }
@@ -589,36 +715,24 @@ const STYLE = `
   /* The sun: full by day, half down at sunset, an outline at night. */
   .k3s-event.is-sunset .k3s-slot-dot { background: linear-gradient(to top, var(--bone) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--bone); }
   .k3s-event.is-night .k3s-slot-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bone); }
-  .k3s-event-title { margin: 7px 0 0; font-weight: 700; font-size: 20px; line-height: 1.1; letter-spacing: -0.005em; text-transform: uppercase; color: var(--bone); }
-  .k3s-event-blurb { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--taupe); }
+  .k3s-event-title { margin: 7px 0 0; font-family: var(--font-body); font-weight: 600; font-size: 15px; line-height: 1.4; color: var(--bone); }
+  .k3s-event-blurb { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: var(--taupe); }
   .k3s-tag {
     display: inline-block; margin: 10px 0 0; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
     font-size: 10px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--bone);
   }
   .k3s-tag.is-paid { background: rgba(239,232,220,0.06); }
 
-  /* Buying */
-  .k3s-buy { display: flex; gap: 10px; align-items: stretch; margin-top: 12px; }
-  .k3s-stepper { display: flex; align-items: center; border: 1px solid rgba(239,232,220,0.24); border-radius: 999px; flex-shrink: 0; }
-  .k3s-stepper button {
-    width: 40px; height: 50px; background: none; border: 0; color: var(--bone); font-size: 20px; cursor: pointer;
-    font-family: inherit; touch-action: manipulation;
-  }
-  .k3s-stepper button:disabled { opacity: 0.3; cursor: default; }
-  .k3s-qty {
-    width: 3.2ch; min-width: 26px; padding: 0; border: 0; background: transparent; text-align: center;
-    font-family: inherit; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--bone);
-    -moz-appearance: textfield; appearance: textfield; outline: none; caret-color: var(--bone);
-  }
-  .k3s-qty:focus { border-bottom: 1px solid rgba(239,232,220,0.5); }
+  /* Buttons */
   .k3s-btn {
     flex: 1; min-width: 0; height: 50px; padding: 0 16px; border-radius: 999px; cursor: pointer; touch-action: manipulation;
     font-family: var(--font-body); font-weight: 700; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     transition: transform .15s ease, background-color .2s, opacity .2s;
   }
+  .k3s-btn.is-wide { display: block; width: 100%; margin-top: 12px; }
   .k3s-btn.is-primary { background: var(--bone); color: ${BROWN}; border: 1px solid var(--bone); }
-  .k3s-btn.is-outline { width: 100%; margin-top: 12px; background: transparent; color: var(--bone); border: 1px solid rgba(239,232,220,0.5); }
+  .k3s-btn.is-outline { background: transparent; color: var(--bone); border: 1px solid rgba(239,232,220,0.5); }
   @media (hover: hover) {
     .k3s-btn.is-primary:hover:not(:disabled) { background: #fff; }
     .k3s-btn.is-outline:hover:not(:disabled) { border-color: var(--bone); background: rgba(239,232,220,0.06); }
@@ -632,7 +746,7 @@ const STYLE = `
   .k3s-sellers-label { margin: 0; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bone); }
   .k3s-sellers-text { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--taupe); }
 
-  /* What you bought, on this device */
+  /* What you've booked or RSVP'd, on this device */
   .k3s-stubs { display: grid; gap: 10px; margin-top: 12px; }
   .k3s-stub {
     position: relative; border-radius: 12px; padding: 14px 16px 13px; color: var(--bone);
@@ -645,8 +759,8 @@ const STYLE = `
   .k3s-stub.is-fresh { animation: k3sStubIn .9s cubic-bezier(.2,.9,.25,1.2); }
   @keyframes k3sStubIn { from { transform: translateY(24px) rotate(-2deg) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
   .k3s-stub-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .k3s-stub-label { font-size: 10px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; color: var(--taupe); }
-  .k3s-stub-in { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1; text-transform: uppercase; color: var(--bone); }
+  .k3s-stub-label { font-size: 10px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; color: var(--taupe); white-space: nowrap; }
+  .k3s-stub-in { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1; text-transform: uppercase; color: var(--bone); text-align: right; }
   .k3s-stub-grid {
     display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; margin: 12px 0 0; padding-top: 12px;
     border-top: 1px dashed rgba(239,232,220,0.28);
@@ -657,11 +771,16 @@ const STYLE = `
   .k3s-mono { font-family: ui-monospace, Menlo, Consolas, monospace !important; letter-spacing: 0.04em; }
   .k3s-stub-note { margin: 11px 0 0; font-size: 11px; line-height: 1.5; color: var(--taupe); }
 
-  .k3s-more {
-    margin: 22px 0 0; padding: 16px 18px; border: 1px dashed rgba(239,232,220,0.22); border-radius: 14px;
-    font-size: 11px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--taupe);
+  /* 21–24 Dec */
+  .k3s-more { margin: 22px 0 0; padding: 16px 18px; border: 1px dashed rgba(239,232,220,0.22); border-radius: 14px; }
+  .k3s-more-head { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--taupe); }
+  .k3s-more-head span { color: var(--bone); margin-right: 8px; }
+  .k3s-more-text { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--taupe); }
+  .k3s-more-link {
+    display: inline-block; margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--bone); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
   }
-  .k3s-more span { color: var(--bone); margin-right: 8px; }
+  .k3s-more-link:hover { opacity: 0.8; }
 
   .k3s-footer {
     max-width: 1180px; margin: 0 auto; padding: 8px 20px calc(28px + env(safe-area-inset-bottom, 0px));
@@ -670,7 +789,7 @@ const STYLE = `
   .k3s-footer a { color: var(--taupe); text-decoration: none; }
   .k3s-footer a:hover { color: var(--bone); }
 
-  /* Payment sheet */
+  /* Sheets: the stall payment, and the RSVP form */
   .k3s-sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
   .k3s-sheet-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(18,12,9,0.8); animation: k3sFade .25s ease; }
   /* Stripe's checkout brown (the account's branding), so the form sits in the sheet without a seam. */
@@ -694,6 +813,26 @@ const STYLE = `
     overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     padding: 10px 10px calc(14px + env(safe-area-inset-bottom, 0px)); min-height: 360px;
   }
+  .k3s-sheet-body.is-form { min-height: 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+
+  /* The RSVP form */
+  .k3s-form { position: relative; display: grid; gap: 14px; }
+  .k3s-field { display: grid; gap: 6px; }
+  .k3s-field > span { font-size: 10px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--taupe); }
+  .k3s-field > span em { font-style: normal; font-weight: 500; letter-spacing: 0.08em; text-transform: none; opacity: 0.75; margin-left: 4px; }
+  .k3s-input {
+    width: 100%; height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(239,232,220,0.24);
+    background: rgba(0,0,0,0.18); color: var(--bone); caret-color: var(--bone); outline: none;
+    font-family: var(--font-body); font-weight: 500; font-size: 16px;
+    transition: border-color .2s;
+  }
+  .k3s-input::placeholder { color: rgba(214,202,186,0.45); }
+  .k3s-input:focus { border-color: var(--bone); }
+  .k3s-form .k3s-btn { margin-top: 4px; }
+  .k3s-form-error { margin: 0; font-size: 13px; line-height: 1.5; color: var(--bone); }
+  .k3s-form-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--taupe); }
+  .k3s-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+
   @keyframes k3sUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes k3sFade { from { opacity: 0; } to { opacity: 1; } }
 

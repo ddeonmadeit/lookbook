@@ -1,8 +1,10 @@
-// Knots 3rd Space (83 Oxford St, Sydney, 18–24 Dec 2026), sold on
+// Knots 3rd Space (83 Oxford St, Sydney, 18–24 Dec 2026), on
 // knotsss.com/knots-3rd-space:
-//   • tickets to the KNOTS X BLEKO End of Year Party (night of 19 Dec), and
-//   • stalls at the local brands pop-up (20 Dec), for brands to book.
-// Everything else that week is free, so there's nothing to sell for it.
+//   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for, and
+//   • the RSVP list for the BLEKO Takeover (night of 19 Dec): entry is free, people
+//     put their name down, and the dashboard keeps the list (table event_rsvps).
+// Everything else that week is free and open, so there's nothing to sell for it.
+// (The BLEKO night was sold as $10 tickets until it went free; none were bought.)
 //
 // Self-contained (no ../_shared imports), like nye-tickets, so it can be pasted
 // straight into the Supabase dashboard's function editor as well as deployed.
@@ -19,9 +21,9 @@
 // every count are decided here, and stay here: the page is only told what's on
 // sale and at what price, never how many are left.
 //
-// The owner can also mark either sold out by hand, whatever's left:
+// The owner can also mark stalls sold out, or the RSVP list full, by hand:
 // https://knotsss.com/knots-3rd-space/controls.json (in the repo at
-// public/knots-3rd-space/controls.json). Those switches can only stop sales.
+// public/knots-3rd-space/controls.json). Those switches can only stop things.
 
 import Stripe from "npm:stripe@17";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -31,33 +33,19 @@ const VENUE = "Knots 3rd Space, 83 Oxford St, Sydney";
 
 /** What's for sale. Prices in AUD; capacities are never shown to anyone. */
 const PRODUCTS = {
-  bleko: {
-    id: "bleko",
-    event: "k3s-2026-bleko",
-    /** On Stripe's form and the buyer's receipt. */
-    item: "KNOTS X BLEKO End of Year Party — Entry",
-    details: `${VENUE} · Sat 19 Dec 2026, night`,
-    price: 10,
-    capacity: 200,
-    /** Anyone can buy as many as they like, up to every ticket there is. */
-    maxPerOrder: 200,
-    /** Sales close once the night's over. */
-    salesEnd: "2026-12-20T04:00:00+11:00",
-    /** Card statements read "KNOTS* BLEKO PARTY". */
-    descriptor: "BLEKO PARTY",
-    stall: false,
-  },
   stall: {
     id: "stall",
     event: "k3s-2026-stall",
-    item: "Brand stall — Local brands pop-up",
-    details: `${VENUE} · Sun 20 Dec 2026, day`,
-    price: 150,
+    /** On Stripe's form and the buyer's receipt. */
+    item: "Brand stall — Local Brands Market",
+    details: `${VENUE} · Sun 20 Dec 2026, 12pm–4pm`,
+    price: 50,
     capacity: 10,
     /** One stall per booking: a brand wanting two books twice. */
     maxPerOrder: 1,
-    /** Bookings close the midnight before the pop-up. */
+    /** Bookings close the midnight before the market. */
     salesEnd: "2026-12-20T00:00:00+11:00",
+    /** Card statements read "KNOTS* POPUP STALL". */
     descriptor: "POPUP STALL",
     stall: true,
   },
@@ -67,8 +55,23 @@ type Product = (typeof PRODUCTS)[ProductId];
 const productOf = (id: unknown): Product | null =>
   typeof id === "string" && id in PRODUCTS ? PRODUCTS[id as ProductId] : null;
 
-/** Lets the page and dashboard tell this version from later ones. */
-const VERSION = 1;
+/** Free entry with an RSVP. How big a list is, and how full, is never shown to anyone. */
+const RSVPS = {
+  bleko: {
+    id: "bleko",
+    event: "k3s-2026-bleko",
+    /** The list stops here: the party's 200. */
+    capacity: 200,
+    /** RSVPs close when the night ends (8pm–2am). */
+    closes: "2026-12-20T02:00:00+11:00",
+  },
+} as const;
+type RsvpId = keyof typeof RSVPS;
+type Rsvp = (typeof RSVPS)[RsvpId];
+const rsvpOf = (id: unknown): Rsvp | null => (typeof id === "string" && id in RSVPS ? RSVPS[id as RsvpId] : null);
+
+/** Lets the page and dashboard tell this version from later ones. 2: BLEKO went from tickets to RSVPs. */
+const VERSION = 2;
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/knots-3rd-space/controls.json";
@@ -134,7 +137,7 @@ async function switchedOff(now = Date.now()): Promise<Set<string>> {
     let off = new Set<string>();
     if (res.ok) {
       const raw = (await res.json()) as { sold_out?: unknown; all_sold_out?: unknown };
-      const ids = Object.keys(PRODUCTS);
+      const ids = [...Object.keys(PRODUCTS), ...Object.keys(RSVPS)];
       if (raw?.all_sold_out === true) off = new Set(ids);
       else if (Array.isArray(raw?.sold_out)) off = new Set(raw.sold_out.filter((x): x is string => ids.includes(x as string)));
     } else if (res.status !== 404) {
@@ -232,6 +235,124 @@ async function settleStaleHolds(db: SupabaseClient, stripe: Stripe, p: Product, 
   }
 }
 
+/**
+ * Someone's name as typed, tidied: single spaces, at most 80 characters, and it
+ * has to have a letter in it.
+ */
+function personName(raw: unknown) {
+  const name = String(raw ?? "")
+    .normalize("NFC")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // By character, not UTF-16 unit, so an emoji is never cut in half.
+  const short = Array.from(name).slice(0, 80).join("").trim();
+  return /\p{L}/u.test(short) ? short : "";
+}
+
+/** An email address, lowercased, or "" if it isn't one. */
+function emailAddress(raw: unknown) {
+  const email = String(raw ?? "").trim().toLowerCase();
+  return email.length <= 254 && /^[^@\s,;<>"()]+@[^@\s,;<>"().]+(\.[^@\s,;<>"().]+)*\.[a-z]{2,}$/.test(email) ? email : "";
+}
+
+/** An Instagram handle however it was typed ("@x", "x", or a link) → "@x", or null. */
+function rsvpInstagram(raw: unknown) {
+  const h = String(raw ?? "")
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/[^A-Za-z0-9._]/g, "")
+    .slice(0, 30);
+  return h ? `@${h}` : null;
+}
+
+interface RsvpRow {
+  id: string;
+  name: string;
+  email: string;
+  instagram: string | null;
+  created_at: string;
+}
+
+const rsvpOut = (r: Rsvp, row: RsvpRow) => ({
+  event: r.id,
+  ref: ref(row.id),
+  name: row.name,
+  email: row.email,
+  instagram: row.instagram ?? "",
+});
+
+/** How many are on a list (counting only those who put their name down by `upTo`, if given). */
+async function rsvpCount(db: SupabaseClient, r: Rsvp, upTo?: string) {
+  let q = db.from("event_rsvps").select("id", { count: "exact", head: true }).eq("event", r.event);
+  if (upTo) q = q.lte("created_at", upTo);
+  const { count, error } = await q;
+  if (error) throw error;
+  return count ?? 0;
+}
+
+type RsvpStatus = "open" | "full" | "closed";
+
+async function rsvpStatus(db: SupabaseClient, r: Rsvp, off: Set<string>, now: number): Promise<RsvpStatus> {
+  if (now >= Date.parse(r.closes)) return "closed";
+  if (off.has(r.id) || (await rsvpCount(db, r)) >= r.capacity) return "full";
+  return "open";
+}
+
+/**
+ * Puts someone on a list. One RSVP per email: doing it again updates the name
+ * and Instagram and keeps the same ref. The new name is written first and
+ * checked after, against everyone who RSVP'd up to then, so two people can
+ * never both take the last place.
+ */
+async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; email: string; instagram: string | null }, off: Set<string>) {
+  const existing = async () => {
+    const { data, error } = await db
+      .from("event_rsvps")
+      .select("id,name,email,instagram,created_at")
+      .eq("event", r.event)
+      .eq("email", person.email)
+      .maybeSingle();
+    if (error) throw error;
+    return data as RsvpRow | null;
+  };
+
+  const already = async (row: RsvpRow) => {
+    const { data } = await db
+      .from("event_rsvps")
+      .update({ name: person.name, instagram: person.instagram ?? row.instagram })
+      .eq("id", row.id)
+      .select("id,name,email,instagram,created_at")
+      .maybeSingle();
+    return { status: "already", row: (data as RsvpRow | null) ?? row } as const;
+  };
+
+  const found = await existing();
+  if (found) return already(found);
+  if (off.has(r.id) || (await rsvpCount(db, r)) >= r.capacity) return { error: "The guest list is full." } as const;
+
+  const { data: row, error } = await db
+    .from("event_rsvps")
+    .insert({ event: r.event, ...person })
+    .select("id,name,email,instagram,created_at")
+    .single();
+  if (error) {
+    // The same email, a moment ago (a double tap, two tabs).
+    if (error.code === "23505") {
+      const again = await existing();
+      if (again) return already(again);
+    }
+    throw error;
+  }
+  const mine = row as RsvpRow;
+  if ((await rsvpCount(db, r, mine.created_at)) > r.capacity) {
+    await db.from("event_rsvps").delete().eq("id", mine.id);
+    return { error: "The guest list is full." } as const;
+  }
+  return { status: "confirmed", row: mine } as const;
+}
+
 type Status = "on-sale" | "sold-out" | "closed";
 
 /** Whether something can be bought right now. Never how many are left. */
@@ -321,6 +442,12 @@ Deno.serve(async (req) => {
       quantity?: number;
       return_url?: string;
       session_id?: string;
+      event?: string;
+      name?: string;
+      email?: string;
+      instagram?: string;
+      /** A field people never see; only bots fill it in. */
+      extra?: string;
     };
     const now = Date.now();
 
@@ -336,10 +463,33 @@ Deno.serve(async (req) => {
           max_per_order: p.maxPerOrder,
         };
       }
-      return json({ version: VERSION, currency: CURRENCY.toUpperCase(), products });
+      const rsvp: Record<string, { status: RsvpStatus }> = {};
+      for (const r of Object.values(RSVPS)) rsvp[r.id] = { status: await rsvpStatus(db, r, off, now) };
+      return json({ version: VERSION, currency: CURRENCY.toUpperCase(), products, rsvp });
+    }
+
+    if (body.action === "rsvp") {
+      const r = rsvpOf(body.event);
+      if (!r) return json({ error: "Choose an event." }, 400);
+      if (now >= Date.parse(r.closes)) return json({ error: "RSVPs have closed." }, 410);
+      const name = personName(body.name);
+      if (!name) return json({ error: "Add your name." }, 400);
+      const email = emailAddress(body.email);
+      if (!email) return json({ error: "Enter a valid email address." }, 400);
+      const instagram = rsvpInstagram(body.instagram);
+      // A bot: tell it it worked, and keep nothing.
+      if (String(body.extra ?? "").trim()) {
+        return json({ status: "confirmed", rsvp: { event: r.id, ref: ref(crypto.randomUUID()), name, email, instagram: instagram ?? "" } });
+      }
+      const off = await switchedOff(now);
+      const added = await addRsvp(db, r, { name, email, instagram }, off);
+      if ("error" in added) return json({ error: added.error }, 409);
+      return json({ status: added.status, rsvp: rsvpOut(r, added.row) });
     }
 
     if (body.action === "checkout") {
+      // A page from before the BLEKO night went free.
+      if (body.product === "bleko") return json({ error: "Entry to the BLEKO Takeover is free now — RSVP on the page." }, 410);
       const p = productOf(body.product);
       if (!p) return json({ error: "Choose tickets or a stall." }, 400);
       if (now >= Date.parse(p.salesEnd)) {

@@ -1,10 +1,11 @@
 /**
  * Knots 3rd Space: 83 Oxford St, Sydney, 18–24 December 2026. What's on each
- * day, from day to night, and the two things on sale (sold by supabase/functions/k3s-tickets):
- * tickets to the KNOTS X BLEKO party, and stalls at the local brands pop-up.
- * Everything else is free.
+ * day (as on the schedule poster), and the two things the page takes care of,
+ * both through supabase/functions/k3s-tickets: stalls brands can book at the
+ * Local Brands Market, and the RSVP list for the BLEKO Takeover (free entry;
+ * the list is in the dashboard). Everything else is free and open.
  *
- * To add a day, an event, times or a flyer, edit DAYS below.
+ * To add a day, a session, times or a flyer, edit DAYS below.
  */
 
 export const K3S = {
@@ -13,23 +14,31 @@ export const K3S = {
   mapsUrl: "https://www.google.com/maps/search/?api=1&query=83+Oxford+St%2C+Sydney+NSW",
   dates: "18–24 December 2026",
   datesShort: "18–24 Dec",
-  /** Days on the page so far; the rest of the week is still to be announced. */
+  /** Days still to be announced: open for people to bring their own event. */
   more: "21–24 Dec",
+  /** Where to get in touch about using the space. */
+  instagram: "knots.raw",
 } as const;
 
-export type ProductId = "bleko" | "stall";
+/** What's for sale: brand stalls at the market. */
+export type ProductId = "stall";
 
 /** Shown until the server says otherwise (it decides the real price). */
-export const PRICES: Record<ProductId, number> = { bleko: 10, stall: 150 };
+export const PRICES: Record<ProductId, number> = { stall: 50 };
+
+/** Free-entry nights with an RSVP list. */
+export type RsvpId = "bleko";
 
 export interface K3sEvent {
   slot: "day" | "sunset" | "night";
+  /** What's on, e.g. "Live art · curated sounds · paint & sip". */
   title: string;
+  /** A line under it, e.g. who's hosting. */
   blurb?: string;
   /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day, Sunset or Night. */
   time?: string;
-  /** Free, or tickets sold here. */
-  entry: "free" | "bleko";
+  /** Free and open, or free with an RSVP (the BLEKO night). */
+  entry: "free" | "rsvp";
   /** Brands can book a stall for this one. */
   stalls?: boolean;
 }
@@ -40,6 +49,8 @@ export const SLOTS: Record<K3sEvent["slot"], string> = { day: "Day", sunset: "Su
 export interface K3sDay {
   /** Sydney date, yyyy-mm-dd. */
   date: string;
+  /** The day's name, as on the schedule. */
+  title: string;
   /** The flyer's image (an import from src/assets/k3s), or null for a black placeholder. */
   flyer: string | null;
   events: K3sEvent[];
@@ -48,43 +59,29 @@ export interface K3sDay {
 export const DAYS: K3sDay[] = [
   {
     date: "2026-12-18",
+    title: "Paint & Sip Art Exhibition",
     flyer: null,
     events: [
-      {
-        slot: "day",
-        title: "Live Visual Art",
-        time: "12pm–5pm",
-        blurb: "A DIY mural painted live, with artists and DJs.",
-        entry: "free",
-      },
-      {
-        slot: "night",
-        title: "Art Exhibition",
-        time: "5pm–12am",
-        blurb: "Everything painted that day and work from artists across Sydney, with a live band and DJs.",
-        entry: "free",
-      },
+      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "free" },
+      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "free" },
     ],
   },
   {
     date: "2026-12-19",
+    title: "BLEKO Takeover",
     flyer: null,
     events: [
-      { slot: "day", title: "Kickback Day Party", blurb: "A chill day party with a DJ.", entry: "free" },
-      { slot: "night", title: "KNOTS X BLEKO End of Year Party", entry: "bleko" },
+      { slot: "day", time: "12pm–8pm", title: "Art · clothing · open DJ", entry: "free" },
+      { slot: "night", time: "8pm–2am", title: "DJs · performances · drinks", entry: "rsvp" },
     ],
   },
   {
     date: "2026-12-20",
+    title: "Local Brands Market",
     flyer: null,
     events: [
-      {
-        slot: "day",
-        title: "Local Brands Pop-Up",
-        blurb: "Sydney clothing brands, each with a stall for the day.",
-        entry: "free",
-        stalls: true,
-      },
+      { slot: "day", time: "12pm–4pm", title: "Vintage & local brand stalls · DJs", entry: "free", stalls: true },
+      { slot: "night", time: "6pm–12am", title: "Unpopular Opinions Night", blurb: "Hosted by Daniel Ngabz", entry: "free" },
     ],
   },
 ];
@@ -107,6 +104,8 @@ export interface K3sAvailability {
   version: number;
   currency: string;
   products: Partial<Record<ProductId, ProductState>>;
+  /** Whether each RSVP list is taking names. Never how many are on it. */
+  rsvp?: Partial<Record<RsvpId, { status: "open" | "full" | "closed" }>>;
 }
 
 export type SaleState = "loading" | "unavailable" | "on-sale" | "sold-out" | "closed";
@@ -121,11 +120,17 @@ export function saleState(availability: K3sAvailability | null, failed: boolean,
 export const priceOf = (availability: K3sAvailability | null, product: ProductId) =>
   availability?.products?.[product]?.price ?? PRICES[product];
 
-/** How many tickets one order can be: as many as there are (the server checks what's left). */
-export const maxPerOrder = (availability: K3sAvailability | null, product: ProductId) =>
-  Math.max(1, availability?.products?.[product]?.max_per_order ?? (product === "stall" ? 1 : 200));
+export type RsvpState = "loading" | "unavailable" | "open" | "full" | "closed";
 
-/** A ticket or stall bought on this device, kept so it's still here after a reload. */
+/** Where an RSVP list stands: waiting for the server, off (it can't be reached), or its status. */
+export function rsvpState(availability: K3sAvailability | null, failed: boolean, id: RsvpId): RsvpState {
+  const r = availability?.rsvp?.[id];
+  if (r) return r.status;
+  // An answer without RSVP lists is from before they existed: as good as unreachable.
+  return failed || availability ? "unavailable" : "loading";
+}
+
+/** A stall booked on this device, kept so it's still here after a reload. */
 export interface K3sBooking {
   product: ProductId;
   ref: string;
@@ -138,26 +143,41 @@ export interface K3sBooking {
   instagram?: string;
 }
 
-const STORAGE_KEY = "knots-3rd-space-bookings";
-
-export function savedBookings(): K3sBooking[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(raw)
-      ? raw.filter((b): b is K3sBooking => b && typeof b.ref === "string" && (b.product === "bleko" || b.product === "stall"))
-      : [];
-  } catch {
-    return [];
-  }
+/** Newest first, never the same ref twice; private browsing just won't keep it. */
+function keptList<T extends { ref: string }>(key: string, valid: (x: T) => boolean) {
+  const read = (): T[] => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(raw) ? raw.filter((x): x is T => Boolean(x) && typeof x.ref === "string" && valid(x)) : [];
+    } catch {
+      return [];
+    }
+  };
+  const save = (item: T): T[] => {
+    const list = [item, ...read().filter((x) => x.ref !== item.ref)];
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch {
+      /* private browsing */
+    }
+    return list;
+  };
+  return { read, save };
 }
 
-/** Newest first, never the same one twice. */
-export function saveBooking(booking: K3sBooking): K3sBooking[] {
-  const list = [booking, ...savedBookings().filter((b) => b.ref !== booking.ref)];
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    /* private browsing: it just won't survive a reload */
-  }
-  return list;
+const bookings = keptList<K3sBooking>("knots-3rd-space-bookings", (b) => b.product === "stall");
+export const savedBookings = bookings.read;
+export const saveBooking = bookings.save;
+
+/** An RSVP made on this device: shown as "You're on the list", even after a reload. */
+export interface K3sRsvp {
+  event: RsvpId;
+  ref: string;
+  name: string;
+  email: string;
+  instagram: string;
 }
+
+const rsvps = keptList<K3sRsvp>("knots-3rd-space-rsvps", (r) => r.event === "bleko" && typeof r.name === "string");
+export const savedRsvps = rsvps.read;
+export const saveRsvp = rsvps.save;
