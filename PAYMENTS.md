@@ -186,8 +186,9 @@ sessions with times. 21–24 Dec are to be announced, pointing people to
 NYE page, and has its own HTML (title, description, link preview
 `public/knots-3rd-space/og.png`).
 
-- **The look is the poster's:** its logo (`src/components/K3sLogo.tsx`, traced
-  from the poster into vector shapes, so it's sharp at any size) and its paper
+- **The look is the poster's:** its logo and the address-and-dates line under it
+  (`src/components/K3sLogo.tsx`, traced from the poster into vector shapes, so
+  they're sharp at any size; the address opens Google Maps) and its paper
   — the soft lighting is `src/assets/k3s/paper.webp` (5 KB), and the grain,
   dust and fibres are drawn by the browser at the screen's own resolution
   (`src/lib/paperGrain.ts`, in a worker), fixed behind the page.
