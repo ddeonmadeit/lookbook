@@ -4,7 +4,7 @@ import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { supabase } from "@/integrations/supabase/client";
 import KnotsMark from "@/components/KnotsMark";
-import K3sLogo from "@/components/K3sLogo";
+import K3sLogo, { K3sWhereWhen } from "@/components/K3sLogo";
 import paperUrl from "@/assets/k3s/paper.webp";
 import { paperGrainPixels } from "@/lib/paperGrain";
 import { dollars } from "@/lib/nye";
@@ -632,15 +632,18 @@ const Knots3rdSpace = () => {
 
       <main className="k3s-main">
         <section className="k3s-hero">
-          <h1 className="k3s-title k3s-rise" style={{ "--i": 0 } as CSSProperties}>
-            <K3sLogo className="k3s-logo" />
-            <span className="k3s-sr">Knots 3rd Space</span>
-          </h1>
+          {/* The poster's lockup: the logo, then its address-and-dates line (the address opens Maps). */}
+          <div className="k3s-lockup k3s-rise" style={{ "--i": 0 } as CSSProperties}>
+            <h1 className="k3s-title">
+              <K3sLogo className="k3s-logo" />
+              <span className="k3s-sr">Knots 3rd Space</span>
+            </h1>
+            <p className="k3s-where">
+              <K3sWhereWhen className="k3s-where-art" mapsUrl={K3S.mapsUrl} label={`${K3S.venue} (opens Maps)`} />
+              <span className="k3s-sr">{K3S.dates}</span>
+            </p>
+          </div>
           <p className="k3s-sub k3s-rise" style={{ "--i": 1 } as CSSProperties}>
-            <a className="k3s-venue" href={K3S.mapsUrl} target="_blank" rel="noopener noreferrer">
-              {K3S.venue}
-            </a>
-            <span>{K3S.dates}</span>
             <span className="k3s-tagline">For the community</span>
           </p>
         </section>
@@ -774,12 +777,18 @@ const STYLE = `
 
   /* Hero */
   .k3s-hero { margin-bottom: 26px; }
-  /* The logo, as on the poster: full width on a phone, up to 720px wide on bigger screens. */
+  /* The poster's lockup: full width on a phone, up to 720px wide on bigger screens. The logo and its
+     address line share a width, so they keep the poster's proportions and spacing. */
+  .k3s-lockup { width: 100%; max-width: 720px; }
   .k3s-title { position: relative; margin: 0; line-height: 0; }
-  .k3s-logo { display: block; width: 100%; max-width: 720px; height: auto; }
+  .k3s-logo { display: block; width: 100%; height: auto; }
+  .k3s-where { position: relative; margin: 0; line-height: 0; }
+  .k3s-where-art { display: block; width: 100%; height: auto; }
+  .k3s-where-place { cursor: pointer; outline: none; }
+  .k3s-where-underline { opacity: .35; transition: opacity .2s; }
+  .k3s-where-place:hover .k3s-where-underline, .k3s-where-place:focus-visible .k3s-where-underline { opacity: .9; }
+  .k3s-where-place:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
   .k3s-sub { margin: 16px 0 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--taupe); }
-  .k3s-venue { color: var(--bone); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; width: fit-content; }
-  .k3s-venue:hover { opacity: 0.8; }
   .k3s-tagline { color: var(--bone); }
 
   /* Days */
