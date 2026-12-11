@@ -2,7 +2,8 @@
 // knotsss.com/knots-3rd-space:
 //   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for, and
 //   • the RSVP list for the BLEKO Takeover (night of 19 Dec): entry is free, people
-//     put their name down, and the dashboard keeps the list (table event_rsvps).
+//     put their name and number down, and the dashboard keeps the list (table
+//     event_rsvps).
 // Everything else that week is free and open, so there's nothing to sell for it.
 // (The BLEKO night was sold as $10 tickets until it went free; none were bought.)
 //
@@ -250,10 +251,28 @@ function personName(raw: unknown) {
   return /\p{L}/u.test(short) ? short : "";
 }
 
-/** An email address, lowercased, or "" if it isn't one. */
-function emailAddress(raw: unknown) {
-  const email = String(raw ?? "").trim().toLowerCase();
-  return email.length <= 254 && /^[^@\s,;<>"()]+@[^@\s,;<>"().]+(\.[^@\s,;<>"().]+)*\.[a-z]{2,}$/.test(email) ? email : "";
+/**
+ * A phone number in international form (+61412345678), or "" if it isn't one.
+ * Tidied the same way as everywhere else on the site (phoneKey in
+ * src/lib/contacts.ts, public.contact_phone_key), so 0412 345 678, 412345678
+ * and +61 0412 345 678 are all the same person.
+ */
+function phoneNumber(raw: unknown) {
+  let d = String(raw ?? "").replace(/[^0-9+]/g, "");
+  if (!d) return "";
+  d = d[0] + d.slice(1).replace(/\+/g, "");
+  if (!/[0-9]{6,}/.test(d)) return "";
+  let k: string;
+  if (d.startsWith("+")) k = d;
+  else if (d.startsWith("00")) k = "+" + d.slice(2);
+  else if (/^0[2-478][0-9]{8}$/.test(d)) k = "+61" + d.slice(1);
+  else if (/^4[0-9]{8}$/.test(d)) k = "+61" + d;
+  else k = "+" + d;
+  // "+61 0412 345 678": the trunk 0 doesn't belong after the country code.
+  if (/^\+610[0-9]{9}$/.test(k)) k = "+61" + k.slice(4);
+  // A real number: 8–15 digits, and an Australian one has 9 after the +61.
+  if (!/^\+[1-9][0-9]{7,14}$/.test(k) || (k.startsWith("+61") && !/^\+61[0-9]{9}$/.test(k))) return "";
+  return k;
 }
 
 /** An Instagram handle however it was typed ("@x", "x", or a link) → "@x", or null. */
@@ -270,7 +289,7 @@ function rsvpInstagram(raw: unknown) {
 interface RsvpRow {
   id: string;
   name: string;
-  email: string;
+  phone: string;
   instagram: string | null;
   created_at: string;
 }
@@ -279,7 +298,7 @@ const rsvpOut = (r: Rsvp, row: RsvpRow) => ({
   event: r.id,
   ref: ref(row.id),
   name: row.name,
-  email: row.email,
+  phone: row.phone,
   instagram: row.instagram ?? "",
 });
 
@@ -301,18 +320,18 @@ async function rsvpStatus(db: SupabaseClient, r: Rsvp, off: Set<string>, now: nu
 }
 
 /**
- * Puts someone on a list. One RSVP per email: doing it again updates the name
+ * Puts someone on a list. One RSVP per phone number: doing it again updates the name
  * and Instagram and keeps the same ref. The new name is written first and
  * checked after, against everyone who RSVP'd up to then, so two people can
  * never both take the last place.
  */
-async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; email: string; instagram: string | null }, off: Set<string>) {
+async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; phone: string; instagram: string | null }, off: Set<string>) {
   const existing = async () => {
     const { data, error } = await db
       .from("event_rsvps")
-      .select("id,name,email,instagram,created_at")
+      .select("id,name,phone,instagram,created_at")
       .eq("event", r.event)
-      .eq("email", person.email)
+      .eq("phone", person.phone)
       .maybeSingle();
     if (error) throw error;
     return data as RsvpRow | null;
@@ -323,7 +342,7 @@ async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; emai
       .from("event_rsvps")
       .update({ name: person.name, instagram: person.instagram ?? row.instagram })
       .eq("id", row.id)
-      .select("id,name,email,instagram,created_at")
+      .select("id,name,phone,instagram,created_at")
       .maybeSingle();
     return { status: "already", row: (data as RsvpRow | null) ?? row } as const;
   };
@@ -335,10 +354,10 @@ async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; emai
   const { data: row, error } = await db
     .from("event_rsvps")
     .insert({ event: r.event, ...person })
-    .select("id,name,email,instagram,created_at")
+    .select("id,name,phone,instagram,created_at")
     .single();
   if (error) {
-    // The same email, a moment ago (a double tap, two tabs).
+    // The same number, a moment ago (a double tap, two tabs).
     if (error.code === "23505") {
       const again = await existing();
       if (again) return already(again);
@@ -444,7 +463,7 @@ Deno.serve(async (req) => {
       session_id?: string;
       event?: string;
       name?: string;
-      email?: string;
+      phone?: string;
       instagram?: string;
       /** A field people never see; only bots fill it in. */
       extra?: string;
@@ -474,15 +493,15 @@ Deno.serve(async (req) => {
       if (now >= Date.parse(r.closes)) return json({ error: "RSVPs have closed." }, 410);
       const name = personName(body.name);
       if (!name) return json({ error: "Add your name." }, 400);
-      const email = emailAddress(body.email);
-      if (!email) return json({ error: "Enter a valid email address." }, 400);
+      const phone = phoneNumber(body.phone);
+      if (!phone) return json({ error: "Enter a valid phone number." }, 400);
       const instagram = rsvpInstagram(body.instagram);
       // A bot: tell it it worked, and keep nothing.
       if (String(body.extra ?? "").trim()) {
-        return json({ status: "confirmed", rsvp: { event: r.id, ref: ref(crypto.randomUUID()), name, email, instagram: instagram ?? "" } });
+        return json({ status: "confirmed", rsvp: { event: r.id, ref: ref(crypto.randomUUID()), name, phone, instagram: instagram ?? "" } });
       }
       const off = await switchedOff(now);
-      const added = await addRsvp(db, r, { name, email, instagram }, off);
+      const added = await addRsvp(db, r, { name, phone, instagram }, off);
       if ("error" in added) return json({ error: added.error }, 409);
       return json({ status: added.status, rsvp: rsvpOut(r, added.row) });
     }

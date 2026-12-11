@@ -191,9 +191,10 @@ NYE page, and has its own HTML (title, description, link preview
   Sunset / Night) and flyers (`flyer: null` shows a black placeholder; drop
   the image in `src/assets/k3s/` and import it).
 - **The BLEKO Takeover night is free with an RSVP.** The RSVP button opens a
-  short form (name, email, Instagram optional); the `k3s-tickets` function
-  checks it and adds the person to `event_rsvps` (one RSVP per email; doing it
-  again updates their details and keeps their ref). The list stops at 200 and
+  short form (name, phone number, Instagram optional); the `k3s-tickets`
+  function checks it and adds the person to `event_rsvps` (one RSVP per number,
+  tidied to +61… the same way as Contacts, so 0412 345 678 and +61 412 345 678
+  are one person; doing it again updates their details and keeps their ref). The list stops at 200 and
   closes at 2am on the 20th; the page never says how many are on it. The
   person sees "You're on the list" with their ref, kept on their phone.
   (It was $10 tickets until 10 Dec; none were bought.)
@@ -205,8 +206,9 @@ NYE page, and has its own HTML (title, description, link preview
   `supabase/functions/k3s-tickets/index.ts` (the dashboard's copy of the sizes
   is in `K3sPanel.tsx`).
 - **Orders → Knots 3rd Space** in the dashboard: the BLEKO guest list (RSVPs
-  out of 200, check-in at the door, taking a name off, and **Download list** for
-  a CSV of everyone), and the booked brands (name, Instagram, contact, email,
+  out of 200, tap-to-call numbers, search by name or number, check-in at the
+  door, taking a name off, and **Download list** for a CSV of everyone), and the
+  booked brands (name, Instagram, contact, email,
   phone, money taken) with their own CSV. The RSVP list is its own table, only
   readable by dashboard users, and isn't added to Contacts.
 - **Switching things off by hand:** `public/knots-3rd-space/controls.json` —
