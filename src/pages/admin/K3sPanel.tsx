@@ -24,7 +24,8 @@ type List = "bleko" | "stall";
 interface Rsvp {
   id: string;
   name: string;
-  email: string;
+  /** International form, e.g. +61412345678. */
+  phone: string;
   instagram: string | null;
   created_at: string;
   checked_in_at: string | null;
@@ -44,6 +45,26 @@ interface StallOrder {
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const brandOf = (o: StallOrder) => o.items[0]?.brand || "";
 const instagramOf = (o: StallOrder) => o.items[0]?.instagram || "";
+/**
+ * A number as people read it here: +61412345678 → "0412 345 678",
+ * +61298765432 → "02 9876 5432"; other countries as stored. (Also how it goes
+ * in the CSV: spreadsheets keep it as text, leading 0 and all.)
+ */
+const localPhone = (p: string) => {
+  const mobile = /^\+614(\d{2})(\d{3})(\d{3})$/.exec(p);
+  if (mobile) return `04${mobile[1]} ${mobile[2]} ${mobile[3]}`;
+  const land = /^\+61([2378])(\d{4})(\d{4})$/.exec(p);
+  return land ? `0${land[1]} ${land[2]} ${land[3]}` : p;
+};
+
+/** Whether a number matches digits typed in the search, however they were typed ("0412 345", "+61 412"). */
+const phoneMatches = (p: string, typed: string) => {
+  const want = typed.replace(/\D/g, "");
+  if (want.length < 3) return false;
+  const have = p.replace(/\D/g, "");
+  return have.includes(want) || (want.startsWith("0") && have.includes("61" + want.slice(1)));
+};
+
 /** Sydney time, e.g. "10 Dec, 4:05 pm". */
 const sydney = (iso: string | null) =>
   iso
@@ -100,7 +121,7 @@ const K3sPanel = () => {
 
   const load = useCallback(async () => {
     const [list, orders] = await Promise.all([
-      supabase.from("event_rsvps").select("id,name,email,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
+      supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
       supabase
         .from("orders")
         .select("id,items,status,customer_name,customer_email,customer_phone,total,created_at")
@@ -145,7 +166,9 @@ const K3sPanel = () => {
   const shownRsvps = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = [...rsvps].sort((a, b) => a.name.localeCompare(b.name));
-    return q ? list.filter((r) => [r.name, r.email, r.instagram, ticketRef(r.id)].some((v) => v?.toLowerCase().includes(q))) : list;
+    return q
+      ? list.filter((r) => [r.name, r.instagram, ticketRef(r.id)].some((v) => v?.toLowerCase().includes(q)) || phoneMatches(r.phone, q))
+      : list;
   }, [rsvps, search]);
 
   const shownStalls = useMemo(() => {
@@ -184,8 +207,10 @@ const K3sPanel = () => {
   const exportRsvps = () =>
     downloadCsv(
       "knots-3rd-space-bleko-rsvps.csv",
-      ["name", "email", "instagram", "ref", "rsvp'd (Sydney time)", "checked in (Sydney time)"],
-      [...rsvps].sort((a, b) => a.name.localeCompare(b.name)).map((r) => [r.name, r.email, r.instagram ?? "", ticketRef(r.id), sydney(r.created_at), sydney(r.checked_in_at)]),
+      ["name", "phone", "instagram", "ref", "rsvp'd (Sydney time)", "checked in (Sydney time)"],
+      [...rsvps]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((r) => [r.name, localPhone(r.phone), r.instagram ?? "", ticketRef(r.id), sydney(r.created_at), sydney(r.checked_in_at)]),
     );
 
   const exportStalls = () =>
@@ -247,7 +272,7 @@ const K3sPanel = () => {
 
   const guestList = (
     <div className="space-y-2">
-      {searchBox("Search name, email, Instagram, ref…")}
+      {searchBox("Search name, phone, Instagram, ref…")}
       {shownRsvps.length === 0 ? (
         empty(rsvps.length === 0 ? "Nobody's RSVP'd yet." : "Nobody matches that search.")
       ) : (
@@ -263,8 +288,8 @@ const K3sPanel = () => {
                   </p>
                   <p className="font-body text-[11px] text-muted-foreground truncate">
                     <span className="font-mono">{ticketRef(r.id)}</span> ·{" "}
-                    <a href={`mailto:${r.email}`} className="underline underline-offset-2">
-                      {r.email}
+                    <a href={`tel:${r.phone}`} className="underline underline-offset-2">
+                      {localPhone(r.phone)}
                     </a>{" "}
                     · {inDoor ? `in ${sydney(r.checked_in_at)}` : sydney(r.created_at)}
                   </p>

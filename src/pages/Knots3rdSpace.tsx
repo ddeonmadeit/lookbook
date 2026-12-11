@@ -142,10 +142,10 @@ function RsvpStub({ rsvp, fresh }: { rsvp: K3sRsvp; fresh: boolean }) {
   );
 }
 
-/** Name, email and (if they like) Instagram: all an RSVP needs. */
+/** Name, phone number and (if they like) Instagram: all an RSVP needs. */
 function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => void }) {
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [instagram, setInstagram] = useState("");
   const [extra, setExtra] = useState("");
   const [sending, setSending] = useState(false);
@@ -160,14 +160,15 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
     e.preventDefault();
     if (sending) return;
     if (!name.trim()) return setError("Add your name.");
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email address.");
+    // The server tidies and checks it properly; this just catches a number that's clearly short.
+    if (phone.replace(/\D/g, "").length < 8) return setError("Enter a valid phone number.");
     setSending(true);
     setError(null);
     const { data, error: failed } = await k3s<{ status: "confirmed" | "already"; rsvp: K3sRsvp }>({
       action: "rsvp",
       event: "bleko",
       name,
-      email,
+      phone,
       instagram,
       extra,
     });
@@ -194,19 +195,17 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
         />
       </label>
       <label className="k3s-field">
-        <span>Email</span>
+        <span>Phone</span>
         <input
           className="k3s-input"
-          type="email"
-          name="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={254}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          type="tel"
+          name="phone"
+          inputMode="tel"
+          autoComplete="tel"
+          maxLength={24}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="0412 345 678"
           required
         />
       </label>
@@ -241,7 +240,7 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
       <button type="submit" className="k3s-btn is-primary is-wide" disabled={sending}>
         {sending ? "Sending…" : "RSVP"}
       </button>
-      <p className="k3s-form-note">Free entry. Your name goes on the list for the door; we'll only use your email about this night.</p>
+      <p className="k3s-form-note">Free entry. Your name goes on the list for the door; we'll only use your number about this night.</p>
     </form>
   );
 }

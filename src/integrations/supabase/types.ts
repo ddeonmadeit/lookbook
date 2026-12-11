@@ -103,7 +103,7 @@ export type Database = {
           id: string
           event: string
           name: string
-          email: string
+          phone: string
           instagram: string | null
           created_at: string
           checked_in_at: string | null
@@ -112,7 +112,7 @@ export type Database = {
           id?: string
           event: string
           name: string
-          email: string
+          phone: string
           instagram?: string | null
           created_at?: string
           checked_in_at?: string | null
@@ -121,7 +121,7 @@ export type Database = {
           id?: string
           event?: string
           name?: string
-          email?: string
+          phone?: string
           instagram?: string | null
           created_at?: string
           checked_in_at?: string | null

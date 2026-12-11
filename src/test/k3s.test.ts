@@ -108,7 +108,7 @@ describe("what's open", () => {
 describe("kept on this device", () => {
   afterEach(() => localStorage.clear());
   const stall = { product: "stall" as const, ref: "KN-1", name: "Jo", email: null, quantity: 1, total: 50, currency: "AUD", brand: "Sunday Studio", instagram: "@sundaystudio" };
-  const ari = { event: "bleko" as const, ref: "KN-A", name: "Ari Ng", email: "ari@example.com", instagram: "@ari.ng" };
+  const ari = { event: "bleko" as const, ref: "KN-A", name: "Ari Ng", phone: "+61412345678", instagram: "@ari.ng" };
 
   it("stall bookings: newest first, never twice", () => {
     saveBooking(stall);

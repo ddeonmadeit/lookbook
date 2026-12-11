@@ -174,7 +174,8 @@ export interface K3sRsvp {
   event: RsvpId;
   ref: string;
   name: string;
-  email: string;
+  /** International form, e.g. +61412345678. */
+  phone: string;
   instagram: string;
 }
 
