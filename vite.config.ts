@@ -104,7 +104,7 @@ const k3sPage = () =>
     dir: "knots-3rd-space",
     title: "Knots 3rd Space — 83 Oxford St, Sydney · 18–24 Dec",
     description:
-      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026: a paint & sip art exhibition, the BLEKO Takeover (free, RSVP) and a local brands market.",
+      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026: a paint & sip art exhibition, the BLEKO Takeover (free with RSVP, $15 at the door) and a local brands market.",
     image: "og.png",
     background: "#271c15",
   });
@@ -141,7 +141,8 @@ export default defineConfig(({ mode }) => ({
       includeManifestIcons: false,
       workbox: {
         navigateFallbackDenylist: [/^\/~oauth/],
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,gif,woff2}"],
+        // Plus the Knots 3rd Space paper (5 KB; the product photos stay out).
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,gif,woff2}", "assets/paper-*.webp"],
         // The admin app's icons are only needed by the owner; don't make every shopper download them.
         // Nor the NYE page's link-preview image, which only chat apps fetch.
         // Nor the full-size app icon (fetched by the phone only when installing) or the email logo.

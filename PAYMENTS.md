@@ -186,11 +186,17 @@ sessions with times. 21–24 Dec are to be announced, pointing people to
 NYE page, and has its own HTML (title, description, link preview
 `public/knots-3rd-space/og.png`).
 
+- **The look is the poster's:** its logo (`src/components/K3sLogo.tsx`, traced
+  from the poster into vector shapes, so it's sharp at any size) and its paper
+  — the soft lighting is `src/assets/k3s/paper.webp` (5 KB), and the grain,
+  dust and fibres are drawn by the browser at the screen's own resolution
+  (`src/lib/paperGrain.ts`, in a worker), fixed behind the page.
 - **What's on** lives in `src/lib/k3s.ts` (`DAYS`): day names, sessions,
   times (shown as "Day · 12pm–6pm"; without one the page just says Day /
   Sunset / Night) and flyers (`flyer: null` shows a black placeholder; drop
   the image in `src/assets/k3s/` and import it).
-- **The BLEKO Takeover night is free with an RSVP.** The RSVP button opens a
+- **The BLEKO Takeover night is free with an RSVP** ($15 tickets at the door
+  otherwise; those are sold on the night, not through the site). The RSVP button opens a
   short form (name, phone number, Instagram optional); the `k3s-tickets`
   function checks it and adds the person to `event_rsvps` (one RSVP per number,
   tidied to +61… the same way as Contacts, so 0412 345 678 and +61 412 345 678
