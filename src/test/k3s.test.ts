@@ -40,7 +40,7 @@ describe("Knots 3rd Space", () => {
   it("has the schedule's sessions and times", () => {
     expect(DAYS.map((d) => d.events.map((e) => `${e.slot} ${e.time}: ${e.title}${e.blurb ? ` (${e.blurb})` : ""}`))).toEqual([
       ["day 12pm–6pm: Live art · curated sounds · paint & sip", "night 6pm–10pm: Art exhibition · atlantisonajetski listening party"],
-      ["day 12pm–8pm: Art · clothing · open DJ", "night 8pm–2am: DJs · performances · drinks"],
+      ["day 12pm–8pm: Art · clothing · open DJ", "night 8pm–2am: DJs · performances · drinks ($15 tickets at the door.)"],
       ["day 12pm–4pm: Vintage & local brand stalls · DJs", "night 6pm–12am: Unpopular Opinions Night (Hosted by Daniel Ngabz)"],
     ]);
   });
@@ -54,11 +54,12 @@ describe("Knots 3rd Space", () => {
     }
   });
 
-  it("is all free; the BLEKO night takes RSVPs", () => {
-    const rsvp = DAYS.flatMap((d) => d.events.filter((e) => e.entry === "rsvp").map((e) => `${d.date} ${e.slot}`));
-    expect(rsvp).toEqual(["2026-12-19 night"]);
+  it("is all free; the BLEKO night takes RSVPs, with $15 tickets at the door", () => {
+    const rsvp = DAYS.flatMap((d) => d.events.filter((e) => e.entry === "rsvp").map((e) => `${d.date} ${e.slot}: ${e.blurb}`));
+    expect(rsvp).toEqual(["2026-12-19 night: $15 tickets at the door."]);
     expect(DAYS.flatMap((d) => d.events).every((e) => e.entry === "free" || e.entry === "rsvp")).toBe(true);
-    expect(JSON.stringify(DAYS)).not.toMatch(/ticket|\$10/i);
+    expect(JSON.stringify(DAYS)).not.toMatch(/\$10/);
+    expect(JSON.stringify(DAYS).match(/ticket/gi)).toHaveLength(1);
   });
 
   it("takes brand stall bookings ($50) at the market only", () => {

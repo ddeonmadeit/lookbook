@@ -4,6 +4,9 @@ import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { supabase } from "@/integrations/supabase/client";
 import KnotsMark from "@/components/KnotsMark";
+import K3sLogo from "@/components/K3sLogo";
+import paperUrl from "@/assets/k3s/paper.webp";
+import { paperGrainPixels } from "@/lib/paperGrain";
 import { dollars } from "@/lib/nye";
 import {
   DAYS,
@@ -27,6 +30,82 @@ import {
 
 /** The page's dark brown: the KNOTS icon's (cream on brown). */
 const BROWN = "#271c15";
+
+/**
+ * The poster's paper, fixed behind the page: its soft lighting (an image) under fine grain, specks
+ * and fibres that the browser draws at the screen's own resolution (in a worker, so nothing
+ * stutters), fading in once ready.
+ */
+function Paper() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    let stopped = false;
+    let tile: HTMLCanvasElement | null = null;
+    let worker: Worker | null = null;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const size = Math.round(512 * dpr) & ~1;
+    const fill = () => {
+      if (!tile || stopped) return;
+      const { width, height } = el.getBoundingClientRect();
+      const w = Math.round(width * dpr);
+      const h = Math.round(height * dpr);
+      if (!w || !h) return;
+      if (el.width !== w || el.height !== h) {
+        el.width = w;
+        el.height = h;
+      }
+      const ctx = el.getContext("2d");
+      const pattern = ctx?.createPattern(tile, "repeat");
+      if (!ctx || !pattern) return;
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, w, h);
+      el.classList.add("is-ready");
+    };
+    const paint = (px: Uint8ClampedArray) => {
+      if (stopped) return;
+      tile = document.createElement("canvas");
+      tile.width = tile.height = size;
+      tile.getContext("2d")?.putImageData(new ImageData(px, size, size), 0, 0);
+      fill();
+    };
+    // Without workers: make it on the main thread when the page is idle.
+    const onMainThread = () => {
+      const go = () => !stopped && paint(paperGrainPixels(size, dpr));
+      if ("requestIdleCallback" in window) window.requestIdleCallback(go, { timeout: 2000 });
+      else setTimeout(go, 300);
+    };
+    try {
+      worker = new Worker(new URL("../lib/paperGrain.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = (e: MessageEvent<Uint8ClampedArray>) => {
+        paint(e.data);
+        worker?.terminate();
+        worker = null;
+      };
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        onMainThread();
+      };
+      worker.postMessage({ size, dpr });
+    } catch {
+      onMainThread();
+    }
+    const resized = new ResizeObserver(fill);
+    resized.observe(el);
+    return () => {
+      stopped = true;
+      worker?.terminate();
+      resized.disconnect();
+    };
+  }, []);
+  return (
+    <div className="k3s-paper" style={{ backgroundImage: `url(${paperUrl})` }} aria-hidden="true">
+      <canvas ref={canvas} />
+    </div>
+  );
+}
 
 /** The BLEKO night, as the RSVP sheet names it. */
 const BLEKO_NIGHT = "BLEKO Takeover · Sat 19 Dec";
@@ -459,7 +538,7 @@ const Knots3rdSpace = () => {
 
   const rsvpBlock = (
     <div className="k3s-rsvp" data-rsvp="bleko">
-      <p className="k3s-tag is-paid">Free entry · RSVP</p>
+      <p className="k3s-tag is-paid">Free with RSVP</p>
       {rsvps.length > 0 && (
         <div
           className="k3s-stubs"
@@ -542,6 +621,7 @@ const Knots3rdSpace = () => {
   return (
     <div className="k3s">
       <style>{STYLE}</style>
+      <Paper />
 
       <header className="k3s-header">
         <Link to="/" className="k3s-home" aria-label="KNOTS — home">
@@ -553,8 +633,8 @@ const Knots3rdSpace = () => {
       <main className="k3s-main">
         <section className="k3s-hero">
           <h1 className="k3s-title k3s-rise" style={{ "--i": 0 } as CSSProperties}>
-            <span>Knots</span>
-            <span>3rd Space</span>
+            <K3sLogo className="k3s-logo" />
+            <span className="k3s-sr">Knots 3rd Space</span>
           </h1>
           <p className="k3s-sub k3s-rise" style={{ "--i": 1 } as CSSProperties}>
             <a className="k3s-venue" href={K3S.mapsUrl} target="_blank" rel="noopener noreferrer">
@@ -619,7 +699,7 @@ const Knots3rdSpace = () => {
               <div>
                 <p className="k3s-sheet-title">{session ? "Market stall · Sun 20 Dec" : BLEKO_NIGHT}</p>
                 <p className="k3s-sheet-sub">
-                  {session ? `${dollars(session.total)} AUD · add your brand below` : `${BLEKO_HOURS} · free entry, RSVP below`}
+                  {session ? `${dollars(session.total)} AUD · add your brand below` : `${BLEKO_HOURS} · free with an RSVP, $15 at the door`}
                 </p>
               </div>
               <button type="button" className="k3s-sheet-close" onClick={closeSheet} aria-label="Close">
@@ -660,12 +740,22 @@ const STYLE = `
     --line: rgba(239, 232, 220, 0.14);
     --card: #2d2018;
     position: relative; min-height: 100vh; min-height: 100dvh;
-    background: ${BROWN}; color: var(--bone);
+    background: transparent; color: var(--bone);
     font-family: var(--font-body);
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     -webkit-font-smoothing: antialiased;
   }
   .k3s h1, .k3s h2, .k3s h3 { font-family: var(--font-display); }
+  .k3s-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  /* The poster's paper, fixed behind everything (a layer of its own, so it works on iPhones too). */
+  .k3s-paper {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 0; pointer-events: none;
+    background-color: ${BROWN}; background-position: center; background-size: cover; background-repeat: no-repeat;
+  }
+  .k3s-paper canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; }
+  .k3s-paper canvas.is-ready { opacity: 1; }
+  .k3s-header, .k3s-main, .k3s-footer { position: relative; z-index: 1; }
 
   .k3s-header {
     display: flex; align-items: center; justify-content: space-between;
@@ -684,11 +774,9 @@ const STYLE = `
 
   /* Hero */
   .k3s-hero { margin-bottom: 26px; }
-  .k3s-title {
-    margin: 0; font-weight: 700; text-transform: uppercase; color: var(--bone);
-    font-size: clamp(44px, 15vw, 132px); line-height: 0.86; letter-spacing: -0.035em;
-  }
-  .k3s-title span { display: block; }
+  /* The logo, as on the poster: full width on a phone, up to 720px wide on bigger screens. */
+  .k3s-title { position: relative; margin: 0; line-height: 0; }
+  .k3s-logo { display: block; width: 100%; max-width: 720px; height: auto; }
   .k3s-sub { margin: 16px 0 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--taupe); }
   .k3s-venue { color: var(--bone); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; width: fit-content; }
   .k3s-venue:hover { opacity: 0.8; }

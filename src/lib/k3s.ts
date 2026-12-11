@@ -72,7 +72,7 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", time: "12pm–8pm", title: "Art · clothing · open DJ", entry: "free" },
-      { slot: "night", time: "8pm–2am", title: "DJs · performances · drinks", entry: "rsvp" },
+      { slot: "night", time: "8pm–2am", title: "DJs · performances · drinks", blurb: "$15 tickets at the door.", entry: "rsvp" },
     ],
   },
   {
