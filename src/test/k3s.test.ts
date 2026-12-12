@@ -73,7 +73,7 @@ describe("Knots 3rd Space", () => {
     expect(K3S.instagram).toBe("knots.raw");
   });
 
-  it("starts with black placeholder flyers", () => {
+  it("has no flyers yet (each day shows without one until it has one)", () => {
     expect(DAYS.every((d) => d.flyer === null)).toBe(true);
   });
 });

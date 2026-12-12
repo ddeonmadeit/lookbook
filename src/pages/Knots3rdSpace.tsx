@@ -156,15 +156,13 @@ interface Session {
 /** What's said under the stall button, or under the RSVP button. */
 type Messages = Partial<Record<"stall" | "bleko", string | null>>;
 
+/** The day's flyer, once it has one. Until then the card just shows what's on. */
 function Flyer({ day }: { day: K3sDay }) {
+  if (!day.flyer) return null;
   const { weekday, date } = dayLabel(day.date);
   return (
     <div className="k3s-flyer">
-      {day.flyer ? (
-        <img src={day.flyer} alt={`Flyer for ${weekday} ${date}`} className="k3s-flyer-img" draggable={false} />
-      ) : (
-        <div className="k3s-flyer-blank" role="img" aria-label={`Flyer for ${weekday} ${date}, coming soon`} />
-      )}
+      <img src={day.flyer} alt={`Flyer for ${weekday} ${date}`} className="k3s-flyer-img" draggable={false} />
     </div>
   );
 }
@@ -325,8 +323,8 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
 }
 
 /**
- * Knots 3rd Space: a week at 83 Oxford St. One card per day, each with its
- * flyer and what's on, from the schedule. Brand stalls at the market are paid
+ * Knots 3rd Space: a week at 83 Oxford St. One card per day: what's on, from
+ * the schedule, under the day's flyer once it has one. Brand stalls at the market are paid
  * for right here, in Stripe's form; the BLEKO night is free with an RSVP;
  * everything else is free and open.
  */
@@ -802,7 +800,6 @@ const STYLE = `
   .k3s-day { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
   .k3s-flyer { position: relative; aspect-ratio: 4 / 5; background: #000; border-bottom: 1px solid var(--line); overflow: hidden; }
   .k3s-flyer-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; -webkit-touch-callout: none; user-select: none; }
-  .k3s-flyer-blank { position: absolute; inset: 0; background: #000; }
   .k3s-day-body { padding: 16px 18px 18px; }
   .k3s-date { margin: 0; display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; }
   .k3s-date-wd { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--taupe); }
