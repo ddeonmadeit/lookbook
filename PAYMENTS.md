@@ -206,7 +206,7 @@ NYE page, and has its own HTML (title, description, link preview
   person sees "You're on the list" with their ref, kept on their phone.
   (It was $10 tickets until 10 Dec; none were bought.)
 - **Brand stalls** at the Local Brands Market on the 20th are paid for in
-  Stripe's form on the page (Apple Pay included): $50 each, 10 in all, one per
+  Stripe's form on the page (Apple Pay included): $75 each, 10 in all, one per
   booking; Stripe asks for the brand name, its Instagram and a phone number.
   Bookings close at midnight before the market. Everything else is free.
   Prices, sizes and closing times are at the top of
