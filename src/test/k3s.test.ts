@@ -18,7 +18,7 @@ import {
 const av = (over: Partial<K3sAvailability> = {}): K3sAvailability => ({
   version: 2,
   currency: "AUD",
-  products: { stall: { price: 50, status: "on-sale", max_per_order: 1 } },
+  products: { stall: { price: 75, status: "on-sale", max_per_order: 1 } },
   rsvp: { bleko: { status: "open" } },
   ...over,
 });
@@ -62,10 +62,10 @@ describe("Knots 3rd Space", () => {
     expect(JSON.stringify(DAYS).match(/ticket/gi)).toHaveLength(1);
   });
 
-  it("takes brand stall bookings ($50) at the market only", () => {
+  it("takes brand stall bookings ($75) at the market only", () => {
     const withStalls = DAYS.flatMap((d) => d.events.filter((e) => e.stalls).map(() => d.date));
     expect(withStalls).toEqual(["2026-12-20"]);
-    expect(PRICES.stall).toBe(50);
+    expect(PRICES.stall).toBe(75);
   });
 
   it("points 21–24 Dec at @knots.raw", () => {
@@ -87,7 +87,7 @@ describe("what's open", () => {
   });
   it("follows the server", () => {
     expect(saleState(av(), false, "stall")).toBe("on-sale");
-    expect(saleState(av({ products: { stall: { price: 50, status: "closed", max_per_order: 1 } } }), false, "stall")).toBe("closed");
+    expect(saleState(av({ products: { stall: { price: 75, status: "closed", max_per_order: 1 } } }), false, "stall")).toBe("closed");
     expect(rsvpState(av(), false, "bleko")).toBe("open");
     expect(rsvpState(av({ rsvp: { bleko: { status: "full" } } }), false, "bleko")).toBe("full");
     expect(rsvpState(av({ rsvp: { bleko: { status: "closed" } } }), false, "bleko")).toBe("closed");
@@ -96,7 +96,7 @@ describe("what's open", () => {
     expect(rsvpState(av({ rsvp: undefined }), false, "bleko")).toBe("unavailable");
   });
   it("prices from the server, falling back to the known price", () => {
-    expect(priceOf(null, "stall")).toBe(50);
+    expect(priceOf(null, "stall")).toBe(75);
     expect(priceOf(av({ products: { stall: { price: 60, status: "on-sale", max_per_order: 1 } } }), "stall")).toBe(60);
   });
   it("never carries a count", () => {
@@ -108,7 +108,7 @@ describe("what's open", () => {
 
 describe("kept on this device", () => {
   afterEach(() => localStorage.clear());
-  const stall = { product: "stall" as const, ref: "KN-1", name: "Jo", email: null, quantity: 1, total: 50, currency: "AUD", brand: "Sunday Studio", instagram: "@sundaystudio" };
+  const stall = { product: "stall" as const, ref: "KN-1", name: "Jo", email: null, quantity: 1, total: 75, currency: "AUD", brand: "Sunday Studio", instagram: "@sundaystudio" };
   const ari = { event: "bleko" as const, ref: "KN-A", name: "Ari Ng", phone: "+61412345678", instagram: "@ari.ng" };
 
   it("stall bookings: newest first, never twice", () => {

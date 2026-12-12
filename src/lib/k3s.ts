@@ -24,7 +24,7 @@ export const K3S = {
 export type ProductId = "stall";
 
 /** Shown until the server says otherwise (it decides the real price). */
-export const PRICES: Record<ProductId, number> = { stall: 50 };
+export const PRICES: Record<ProductId, number> = { stall: 75 };
 
 /** Free-entry nights with an RSVP list. */
 export type RsvpId = "bleko";

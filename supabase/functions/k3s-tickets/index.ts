@@ -40,7 +40,7 @@ const PRODUCTS = {
     /** On Stripe's form and the buyer's receipt. */
     item: "Brand stall — Local Brands Market",
     details: `${VENUE} · Sun 20 Dec 2026, 12pm–4pm`,
-    price: 50,
+    price: 75,
     capacity: 10,
     /** One stall per booking: a brand wanting two books twice. */
     maxPerOrder: 1,
