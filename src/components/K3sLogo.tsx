@@ -35,8 +35,7 @@ const WHEN =
 /**
  * The poster's address-and-dates line, drawn to the same scale and position as the logo when both
  * are the same width (same horizontal frame, and it starts where the logo's ends). The address is
- * a link to Maps (with a faint underline, so it reads as one); the dates are for the eye only, so
- * say them in text alongside.
+ * a link to Maps; the dates are for the eye only, so say them in text alongside.
  */
 export function K3sWhereWhen({ className, mapsUrl, label }: { className?: string; mapsUrl: string; label: string }) {
   return (
@@ -44,7 +43,6 @@ export function K3sWhereWhen({ className, mapsUrl, label }: { className?: string
       <a href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={label} className="k3s-where-place">
         <rect x="5" y="179" width="309" height="43" fill="transparent" />
         <path d={WHERE} fill={CREAM} fillRule="evenodd" />
-        <rect className="k3s-where-underline" x="8.4" y="216.4" width="300" height="1.3" rx="0.65" fill={CREAM} />
       </a>
       <path d={WHEN} fill={CREAM} fillRule="evenodd" aria-hidden="true" />
     </svg>

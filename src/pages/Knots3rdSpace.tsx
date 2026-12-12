@@ -777,6 +777,10 @@ const STYLE = `
 
   /* Hero */
   .k3s-hero { margin-bottom: 26px; }
+  /* On bigger screens the logo, its line and "For the community" sit centred. */
+  @media (min-width: 720px) {
+    .k3s-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  }
   /* The poster's lockup: full width on a phone, up to 720px wide on bigger screens. The logo and its
      address line share a width, so they keep the poster's proportions and spacing. */
   .k3s-lockup { width: 100%; max-width: 720px; }
@@ -785,8 +789,8 @@ const STYLE = `
   .k3s-where { position: relative; margin: 0; line-height: 0; }
   .k3s-where-art { display: block; width: 100%; height: auto; }
   .k3s-where-place { cursor: pointer; outline: none; }
-  .k3s-where-underline { opacity: .35; transition: opacity .2s; }
-  .k3s-where-place:hover .k3s-where-underline, .k3s-where-place:focus-visible .k3s-where-underline { opacity: .9; }
+  .k3s-where-place path { transition: opacity .2s; }
+  @media (hover: hover) { .k3s-where-place:hover path { opacity: .75; } }
   .k3s-where-place:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
   .k3s-sub { margin: 16px 0 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--taupe); }
   .k3s-tagline { color: var(--bone); }
