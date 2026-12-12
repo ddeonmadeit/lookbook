@@ -51,7 +51,7 @@ export interface K3sDay {
   date: string;
   /** The day's name, as on the schedule. */
   title: string;
-  /** The flyer's image (an import from src/assets/k3s), or null for a black placeholder. */
+  /** The flyer's image (an import from src/assets/k3s), or null: the card shows without one. */
   flyer: string | null;
   events: K3sEvent[];
 }
