@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, Smartphone, Ticket } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, Percent, Smartphone, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { type Availability, NYE_TICKET_ITEMS, NYE_TIERS, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
+import { type Availability, NYE_CODES, NYE_TICKET_ITEMS, NYE_TIERS, codeOf, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
 
 const projectRef = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split(".")[0];
 const LINK = "https://knotsss.com/nye";
@@ -30,9 +30,13 @@ interface TicketOrder {
   customer_name: string;
   customer_email: string;
   customer_phone: string | null;
+  /** What the tickets came to before any discount code; `total` is what was paid. */
+  subtotal: number;
   total: number;
   currency: string;
   created_at: string;
+  /** "NYE ticket", or "NYE ticket · code NaughtySoldier" when paid with a code. */
+  notes: string | null;
 }
 
 /** Copies within the tap (iPhones only allow it then); falls back to showing the text. */
@@ -149,7 +153,7 @@ const NyeTicketsPanel = () => {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from("orders")
-      .select("id,items,status,customer_name,customer_email,customer_phone,total,currency,created_at")
+      .select("id,items,status,customer_name,customer_email,customer_phone,subtotal,total,currency,created_at,notes")
       .contains("items", NYE_TICKET_ITEMS)
       .in("status", ["paid", "fulfilled", "refunded", "pending"])
       .order("created_at", { ascending: false });
@@ -208,6 +212,20 @@ const NyeTicketsPanel = () => {
   const sold = valid.reduce((n, o) => n + ticketCount(o), 0);
   const inside = valid.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0);
   const revenue = valid.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  // Discount codes: each one set up, and any other an order was paid with, and how much each was used.
+  const codes = [...NYE_CODES.map((c) => c.code), ...valid.map(codeOf).filter((c): c is string => Boolean(c))]
+    .filter((code, i, all) => all.findIndex((c) => c.toLowerCase() === code.toLowerCase()) === i)
+    .map((code) => {
+      const used = valid.filter((o) => codeOf(o)?.toLowerCase() === code.toLowerCase());
+      return {
+        code,
+        off: NYE_CODES.find((c) => c.code.toLowerCase() === code.toLowerCase())?.off,
+        tickets: used.reduce((n, o) => n + ticketCount(o), 0),
+        orders: used.length,
+        saved: used.reduce((n, o) => n + Math.max(0, (Number(o.subtotal) || 0) - (Number(o.total) || 0)), 0),
+      };
+    });
   const capacity = Object.values(RELEASE_SIZE).reduce((n, c) => n + c, 0);
   const inRelease = (o: TicketOrder, id: string) =>
     o.items.filter((it) => (it.tier ?? LAST_RELEASE) === id).reduce((m, it) => m + (Number(it.quantity) || 0), 0);
@@ -251,11 +269,11 @@ const NyeTicketsPanel = () => {
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = shown.map((o) =>
-      [o.customer_name, o.customer_email, o.customer_phone, ticketCount(o), releasesOf(o), ticketRef(o.id), o.status, Number(o.total).toFixed(2)]
+      [o.customer_name, o.customer_email, o.customer_phone, ticketCount(o), releasesOf(o), ticketRef(o.id), o.status, Number(o.total).toFixed(2), codeOf(o) ?? ""]
         .map(esc)
         .join(","),
     );
-    const blob = new Blob([["name,email,phone,tickets,releases,ref,status,paid", ...rows].join("\n")], { type: "text/csv" });
+    const blob = new Blob([["name,email,phone,tickets,releases,ref,status,paid,code", ...rows].join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -340,6 +358,18 @@ const NyeTicketsPanel = () => {
         ))}
       </div>
       {held > 0 && <p className="font-body text-[11px] text-muted-foreground">{held} held by people paying right now.</p>}
+      {codes.map((c) => (
+        <p key={c.code} className="font-body text-[11px] text-muted-foreground flex items-start gap-1.5">
+          <Percent className="w-3.5 h-3.5 mt-px flex-shrink-0" />
+          <span>
+            Code <span className="font-mono text-foreground">{c.code}</span>
+            {c.off ? ` (${c.off}, typed in the payment form)` : ""}:{" "}
+            {c.orders
+              ? `${c.tickets} ticket${c.tickets === 1 ? "" : "s"} in ${c.orders} order${c.orders === 1 ? "" : "s"}, ${money(c.saved)} off.`
+              : "not used yet."}
+          </span>
+        </p>
+      ))}
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
@@ -431,7 +461,8 @@ const NyeTicketsPanel = () => {
                         {o.customer_name} <span className="text-muted-foreground">× {ticketCount(o)}</span>
                       </p>
                       <p className="font-body text-[11px] text-muted-foreground truncate">
-                        <span className="font-mono">{ticketRef(o.id)}</span> · {releasesOf(o)} · {o.customer_email}
+                        <span className="font-mono">{ticketRef(o.id)}</span> · {releasesOf(o)}
+                        {codeOf(o) ? ` · code ${codeOf(o)}` : ""} · {o.customer_email}
                         {refunded ? " · refunded" : ""}
                       </p>
                     </div>
