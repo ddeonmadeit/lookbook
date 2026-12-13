@@ -194,8 +194,12 @@ NYE page, and has its own HTML (title, description, link preview
   (`src/lib/paperGrain.ts`, in a worker), fixed behind the page.
 - **What's on** lives in `src/lib/k3s.ts` (`DAYS`): day names, sessions,
   times (shown as "Day · 12pm–6pm"; without one the page just says Day /
-  Sunset / Night) and flyers (`flyer: null` shows a black placeholder; drop
-  the image in `src/assets/k3s/` and import it).
+  Sunset / Night), entry and flyers (`flyer: null` leaves the card without
+  one; drop the image in `src/assets/k3s/` and import it).
+- **The art exhibition day (Fri 18th) is $10 entry, day and night**
+  (`entry: "paid", price: 10`). One ticket covers both, whichever it was
+  bought for, and the card says so under the day's name (its `note`).
+  Tickets aren't sold through the site.
 - **The BLEKO Takeover night is free with an RSVP** ($15 tickets at the door
   otherwise; those are sold on the night, not through the site). The RSVP button opens a
   short form (name, phone number, Instagram optional); the `k3s-tickets`
@@ -208,7 +212,8 @@ NYE page, and has its own HTML (title, description, link preview
 - **Brand stalls** at the Local Brands Market on the 20th are paid for in
   Stripe's form on the page (Apple Pay included): $75 each, 10 in all, one per
   booking; Stripe asks for the brand name, its Instagram and a phone number.
-  Bookings close at midnight before the market. Everything else is free.
+  Bookings close at midnight before the market. Everything else is free to
+  get into.
   Prices, sizes and closing times are at the top of
   `supabase/functions/k3s-tickets/index.ts` (the dashboard's copy of the sizes
   is in `K3sPanel.tsx`).

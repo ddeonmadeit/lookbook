@@ -3,7 +3,8 @@
  * day (as on the schedule poster), and the two things the page takes care of,
  * both through supabase/functions/k3s-tickets: stalls brands can book at the
  * Local Brands Market, and the RSVP list for the BLEKO Takeover (free entry;
- * the list is in the dashboard). Everything else is free and open.
+ * the list is in the dashboard). The art exhibition day is $10 entry, day and
+ * night (not sold here); everything else is free and open.
  *
  * To add a day, a session, times or a flyer, edit DAYS below.
  */
@@ -37,8 +38,10 @@ export interface K3sEvent {
   blurb?: string;
   /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day, Sunset or Night. */
   time?: string;
-  /** Free and open, or free with an RSVP (the BLEKO night). */
-  entry: "free" | "rsvp";
+  /** Free and open, free with an RSVP (the BLEKO night), or paid entry (the art exhibition day). */
+  entry: "free" | "rsvp" | "paid";
+  /** With paid entry: what it costs to get in, in dollars (paid on the day, not sold here). */
+  price?: number;
   /** Brands can book a stall for this one. */
   stalls?: boolean;
 }
@@ -51,6 +54,8 @@ export interface K3sDay {
   date: string;
   /** The day's name, as on the schedule. */
   title: string;
+  /** A line under the name that goes for the whole day, e.g. what a ticket covers. */
+  note?: string;
   /** The flyer's image (an import from src/assets/k3s), or null: the card shows without one. */
   flyer: string | null;
   events: K3sEvent[];
@@ -60,10 +65,11 @@ export const DAYS: K3sDay[] = [
   {
     date: "2026-12-18",
     title: "Paint & Sip Art Exhibition",
+    note: "One $10 ticket covers the day and the night, whichever you buy it for.",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "free" },
-      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "free" },
+      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "paid", price: 10 },
+      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "paid", price: 10 },
     ],
   },
   {

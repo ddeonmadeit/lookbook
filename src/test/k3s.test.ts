@@ -54,12 +54,24 @@ describe("Knots 3rd Space", () => {
     }
   });
 
-  it("is all free; the BLEKO night takes RSVPs, with $15 tickets at the door", () => {
-    const rsvp = DAYS.flatMap((d) => d.events.filter((e) => e.entry === "rsvp").map((e) => `${d.date} ${e.slot}: ${e.blurb}`));
+  it("is $10 entry for the art exhibition, day and night; the BLEKO night takes RSVPs, with $15 tickets at the door; the rest is free", () => {
+    const events = DAYS.flatMap((d) => d.events.map((e) => ({ ...e, date: d.date })));
+    const paid = events.filter((e) => e.entry === "paid").map((e) => `${e.date} ${e.slot}: $${e.price}`);
+    expect(paid).toEqual(["2026-12-18 day: $10", "2026-12-18 night: $10"]);
+    // One ticket covers both, and the card says so (at the price the sessions show).
+    expect(DAYS[0].note).toBe("One $10 ticket covers the day and the night, whichever you buy it for.");
+    expect(DAYS.filter((d) => d.note).map((d) => d.date)).toEqual(["2026-12-18"]);
+    const rsvp = events.filter((e) => e.entry === "rsvp").map((e) => `${e.date} ${e.slot}: ${e.blurb}`);
     expect(rsvp).toEqual(["2026-12-19 night: $15 tickets at the door."]);
-    expect(DAYS.flatMap((d) => d.events).every((e) => e.entry === "free" || e.entry === "rsvp")).toBe(true);
-    expect(JSON.stringify(DAYS)).not.toMatch(/\$10/);
-    expect(JSON.stringify(DAYS).match(/ticket/gi)).toHaveLength(1);
+    expect(events.filter((e) => e.entry === "free").map((e) => `${e.date} ${e.slot}`)).toEqual([
+      "2026-12-19 day",
+      "2026-12-20 day",
+      "2026-12-20 night",
+    ]);
+    // A price only where entry is paid, and always a real one there.
+    expect(events.every((e) => (e.entry === "paid" ? (e.price ?? 0) > 0 : e.price === undefined))).toBe(true);
+    // Tickets come up twice: the BLEKO night's at the door, and what an art exhibition one covers.
+    expect(JSON.stringify(DAYS).match(/ticket/gi)).toHaveLength(2);
   });
 
   it("takes brand stall bookings ($75) at the market only", () => {
