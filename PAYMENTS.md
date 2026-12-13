@@ -196,10 +196,13 @@ NYE page, and has its own HTML (title, description, link preview
   times (shown as "Day · 12pm–6pm"; without one the page just says Day /
   Sunset / Night), entry and flyers (`flyer: null` leaves the card without
   one; drop the image in `src/assets/k3s/` and import it).
-- **The art exhibition day (Fri 18th) is $10 entry, day and night**
-  (`entry: "paid", price: 10`). One ticket covers both, whichever it was
-  bought for, and the card says so under the day's name (its `note`).
-  Tickets aren't sold through the site.
+- **Art exhibition tickets (Fri 18th)** are bought on the page, in Stripe's
+  form (Apple Pay included): $10 each, and one ticket covers the day and the
+  night (the card says so under the day's name; its sessions are
+  `entry: "ticket"` and the day has `tickets: "art"`). Up to 10 in one go,
+  200 in all (never shown), and sales close at 10pm on the 18th when the night
+  ends. Stripe asks for a name and email; the buyer sees "You're in" with their
+  ref, kept on their phone, to show at the door.
 - **The BLEKO Takeover night is free with an RSVP** ($15 tickets at the door
   otherwise; those are sold on the night, not through the site). The RSVP button opens a
   short form (name, phone number, Instagram optional); the `k3s-tickets`
@@ -217,13 +220,17 @@ NYE page, and has its own HTML (title, description, link preview
   Prices, sizes and closing times are at the top of
   `supabase/functions/k3s-tickets/index.ts` (the dashboard's copy of the sizes
   is in `K3sPanel.tsx`).
-- **Orders → Knots 3rd Space** in the dashboard: the BLEKO guest list (RSVPs
-  out of 200, tap-to-call numbers, search by name or number, check-in at the
-  door, taking a name off, and **Download list** for a CSV of everyone), and the
-  booked brands (name, Instagram, contact, email,
-  phone, money taken) with their own CSV. The RSVP list is its own table, only
+- **Orders → Knots 3rd Space** in the dashboard: the art exhibition's ticket
+  holders (sold out of 200, money taken, how many are in, each buyer with how
+  many tickets, their ref and email, search, check-in at the door — the order
+  is marked fulfilled, as for NYE — and **Download list** for a CSV); the BLEKO
+  guest list (RSVPs out of 200, tap-to-call numbers, search by name or number,
+  check-in at the door, taking a name off, and **Download list** for a CSV of
+  everyone); and the booked brands (name, Instagram, contact, email, phone,
+  money taken) with their own CSV. The RSVP list is its own table, only
   readable by dashboard users, and isn't added to Contacts.
 - **Switching things off by hand:** `public/knots-3rd-space/controls.json` —
-  put `"bleko"` (stops new RSVPs; the list shows as full) and/or `"stall"` in
-  `sold_out`, or set `all_sold_out`, and push to the live branch. Like NYE's,
-  these switches can only stop things.
+  put `"art"` (stops ticket sales; they show as sold out), `"bleko"` (stops new
+  RSVPs; the list shows as full) and/or `"stall"` in `sold_out`, or set
+  `all_sold_out`, and push to the live branch. Like NYE's, these switches can
+  only stop things.

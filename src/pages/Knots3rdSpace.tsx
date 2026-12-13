@@ -19,6 +19,7 @@ import {
   type K3sRsvp,
   type ProductId,
   dayLabel,
+  maxPerOrder,
   priceOf,
   rsvpState,
   saleState,
@@ -150,11 +151,12 @@ interface Session {
   clientSecret: string;
   publishableKey: string;
   sessionId: string;
+  quantity: number;
   total: number;
 }
 
-/** What's said under the stall button, or under the RSVP button. */
-type Messages = Partial<Record<"stall" | "bleko", string | null>>;
+/** What's said under the ticket, stall or RSVP button. */
+type Messages = Partial<Record<ProductId | "bleko", string | null>>;
 
 /** The day's flyer, once it has one. Until then the card just shows what's on. */
 function Flyer({ day }: { day: K3sDay }) {
@@ -193,6 +195,36 @@ function StallStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean }) 
         </div>
       </dl>
       <p className="k3s-stub-note">We'll be in touch before the day about setting up.</p>
+    </div>
+  );
+}
+
+function TicketStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean }) {
+  return (
+    <div className={`k3s-stub${fresh ? " is-fresh" : ""}`}>
+      <div className="k3s-stub-head">
+        <span className="k3s-stub-label">{booking.quantity === 1 ? "Your ticket" : "Your tickets"}</span>
+        <span className="k3s-stub-in">You're in</span>
+      </div>
+      <dl className="k3s-stub-grid">
+        <div>
+          <dt>Name</dt>
+          <dd>{booking.name || "Ticket holder"}</dd>
+        </div>
+        <div>
+          <dt>Admits</dt>
+          <dd>{booking.quantity}</dd>
+        </div>
+        <div>
+          <dt>Paid</dt>
+          <dd>{dollars(booking.total)}</dd>
+        </div>
+        <div>
+          <dt>Ref</dt>
+          <dd className="k3s-mono">{booking.ref}</dd>
+        </div>
+      </dl>
+      <p className="k3s-stub-note">Good for the day and the night. Show this screen or give your name at the door.</p>
     </div>
   );
 }
@@ -324,9 +356,10 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
 
 /**
  * Knots 3rd Space: a week at 83 Oxford St. One card per day: what's on, from
- * the schedule, under the day's flyer once it has one. Brand stalls at the market are paid
- * for right here, in Stripe's form; the BLEKO night is free with an RSVP; the
- * art exhibition day is $10 entry; everything else is free and open.
+ * the schedule, under the day's flyer once it has one. Tickets for the art
+ * exhibition (one covers the day and the night) and brand stalls at the market
+ * are paid for right here, in Stripe's form; the BLEKO night is free with an
+ * RSVP; everything else is free and open.
  */
 const Knots3rdSpace = () => {
   const [availability, setAvailability] = useState<K3sAvailability | null>(null);
@@ -336,6 +369,9 @@ const Knots3rdSpace = () => {
   const [messages, setMessages] = useState<Messages>({});
   const [session, setSession] = useState<Session | null>(null);
   const [rsvpOpen, setRsvpOpen] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  // What's typed in the quantity box while it's being edited (it may be empty mid-edit).
+  const [qtyText, setQtyText] = useState<string | null>(null);
   const [bookings, setBookings] = useState<K3sBooking[]>(() => savedBookings());
   const [rsvps, setRsvps] = useState<K3sRsvp[]>(() => savedRsvps());
   const [freshRef, setFreshRef] = useState<string | null>(null);
@@ -385,6 +421,11 @@ const Knots3rdSpace = () => {
     };
   }, [refresh]);
 
+  const limit = maxPerOrder(availability, "art");
+  useEffect(() => {
+    if (quantity > limit) setQuantity(limit);
+  }, [limit, quantity]);
+
   const confirm = useCallback(
     async (sessionId: string, product: ProductId | null) => {
       if (product) setConfirming(product);
@@ -396,6 +437,8 @@ const Knots3rdSpace = () => {
             const booking = data.booking;
             setBookings(saveBooking(booking));
             setFreshRef(booking.ref);
+            // Ready for someone else's: back to one ticket.
+            if (booking.product === "art") setQuantity(1);
             say(booking.product, null);
             showStubs(booking.product);
             refresh();
@@ -404,7 +447,7 @@ const Knots3rdSpace = () => {
           if (data?.status === "expired") break;
           await new Promise((r) => setTimeout(r, 1500));
         }
-        say(product ?? "stall", "We couldn't confirm that payment yet. If you were charged, you're booked — reload this page in a minute.");
+        say(product ?? "art", "We couldn't confirm that payment yet. If you were charged, you're booked — reload this page in a minute.");
       } finally {
         setConfirming(null);
       }
@@ -423,12 +466,13 @@ const Knots3rdSpace = () => {
 
   const start = async (product: ProductId) => {
     if (saleState(availability, failed, product) !== "on-sale" || starting || confirming) return;
+    const qty = product === "stall" ? 1 : quantity;
     setStarting(product);
     say(product, null);
-    const { data, error } = await k3s<{ client_secret: string; publishable_key: string; session_id: string; total: number }>({
+    const { data, error } = await k3s<{ client_secret: string; publishable_key: string; session_id: string; quantity: number; total: number }>({
       action: "checkout",
       product,
-      quantity: 1,
+      quantity: qty,
       return_url: `${window.location.origin}/knots-3rd-space/`,
     });
     setStarting(null);
@@ -442,14 +486,15 @@ const Knots3rdSpace = () => {
       clientSecret: data.client_secret,
       publishableKey: data.publishable_key,
       sessionId: data.session_id,
-      total: data.total ?? priceOf(availability, product),
+      quantity: data.quantity ?? qty,
+      total: data.total ?? priceOf(availability, product) * qty,
     });
   };
 
   const closeSheet = useCallback(() => {
     setRsvpOpen(false);
     setSession((s) => {
-      // Give the stall back now rather than when the payment form times out.
+      // Give the places back now rather than when the payment form times out.
       if (s) k3s({ action: "release", session_id: s.sessionId }).then(() => refresh());
       return null;
     });
@@ -463,7 +508,7 @@ const Knots3rdSpace = () => {
   }, [sheetOpen]);
 
   // If the payment form can't load (a dropped connection, a blocker), say so rather than leave
-  // an empty sheet, and give the stall back.
+  // an empty sheet, and give the places back.
   useEffect(() => {
     if (!session) return;
     let current = true;
@@ -509,6 +554,23 @@ const Knots3rdSpace = () => {
   const stallState = saleState(availability, failed, "stall");
   const stallPrice = priceOf(availability, "stall");
   const listState = rsvpState(availability, failed, "bleko");
+  const artState = saleState(availability, failed, "art");
+  const artPrice = priceOf(availability, "art");
+  const tickets = bookings.filter((b) => b.product === "art");
+  const stallBookings = bookings.filter((b) => b.product === "stall");
+
+  const ticketLabel =
+    artState === "sold-out"
+      ? "Sold out"
+      : artState === "closed"
+        ? "Sales closed"
+        : artState === "unavailable"
+          ? "On sale soon"
+          : confirming === "art"
+            ? "Confirming…"
+            : starting === "art"
+              ? "Opening…"
+              : `${tickets.length ? "Buy more" : "Get tickets"} · ${dollars(artPrice * quantity)}`;
 
   const stallLabel =
     stallState === "sold-out"
@@ -568,20 +630,95 @@ const Knots3rdSpace = () => {
     </div>
   );
 
+  const ticketsBlock = (
+    <div className="k3s-sale" data-product="art">
+      <p className="k3s-sale-text">One {dollars(artPrice)} ticket covers the day and the night, whichever you buy it for.</p>
+      {tickets.length > 0 && (
+        <div
+          className="k3s-stubs"
+          ref={(el) => {
+            stubRefs.current.art = el;
+          }}
+        >
+          {tickets.map((b) => (
+            <TicketStub key={b.ref} booking={b} fresh={b.ref === freshRef} />
+          ))}
+        </div>
+      )}
+      <div className="k3s-buy">
+        {/* Shown while the page asks what's on sale too (just not usable yet), so nothing jumps once it knows. */}
+        {(artState === "on-sale" || artState === "loading") && (
+          <div className="k3s-stepper" role="group" aria-label="Number of tickets">
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              disabled={artState !== "on-sale" || quantity <= 1}
+              aria-label="One fewer ticket"
+            >
+              −
+            </button>
+            <input
+              className="k3s-qty"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              aria-label="Number of tickets"
+              disabled={artState !== "on-sale"}
+              value={qtyText ?? String(quantity)}
+              onFocus={(e) => {
+                setQtyText(String(quantity));
+                e.currentTarget.select();
+              }}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+                setQtyText(digits);
+                const n = Number(digits);
+                if (n >= 1) setQuantity(Math.min(limit, n));
+              }}
+              onBlur={() => setQtyText(null)}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.min(limit, q + 1))}
+              disabled={artState !== "on-sale" || quantity >= limit}
+              aria-label="One more ticket"
+            >
+              +
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          className="k3s-btn is-primary"
+          onClick={() => start("art")}
+          disabled={artState !== "on-sale" || Boolean(starting || confirming)}
+        >
+          {ticketLabel}
+        </button>
+      </div>
+      {messages.art && (
+        <p className="k3s-message" role="alert">
+          {messages.art}
+        </p>
+      )}
+    </div>
+  );
+
   const stallsBlock = (
     <div className="k3s-sellers" data-product="stall">
       <p className="k3s-sellers-label">For brands</p>
       <p className="k3s-sellers-text">
         Got a vintage or local clothing brand? Book a stall for the day: {dollars(stallPrice)}, one stall per booking.
       </p>
-      {bookings.length > 0 && (
+      {stallBookings.length > 0 && (
         <div
           className="k3s-stubs"
           ref={(el) => {
             stubRefs.current.stall = el;
           }}
         >
-          {bookings.map((b) => (
+          {stallBookings.map((b) => (
             <StallStub key={b.ref} booking={b} fresh={b.ref === freshRef} />
           ))}
         </div>
@@ -602,7 +739,7 @@ const Knots3rdSpace = () => {
     </div>
   );
 
-  const eventRow = (e: K3sEvent) => (
+  const eventRow = (e: K3sEvent, day: K3sDay) => (
     <section key={`${e.slot}-${e.title}`} className={`k3s-event is-${e.slot}`}>
       <p className="k3s-slot">
         <span className="k3s-slot-dot" aria-hidden />
@@ -613,8 +750,8 @@ const Knots3rdSpace = () => {
       {e.blurb && <p className="k3s-event-blurb">{e.blurb}</p>}
       {e.entry === "rsvp" ? (
         rsvpBlock
-      ) : e.entry === "paid" ? (
-        <p className="k3s-tag is-paid">{dollars(e.price ?? 0)} entry</p>
+      ) : e.entry === "ticket" ? (
+        <p className="k3s-tag is-paid">{dollars(priceOf(availability, day.tickets ?? "art"))} entry</p>
       ) : (
         <p className="k3s-tag">Free entry</p>
       )}
@@ -669,8 +806,8 @@ const Knots3rdSpace = () => {
                     <span className="k3s-date-dm">{date}</span>
                   </h2>
                   <h3 className="k3s-day-title">{day.title}</h3>
-                  {day.note && <p className="k3s-day-note">{day.note}</p>}
-                  {day.events.map(eventRow)}
+                  {day.tickets && ticketsBlock}
+                  {day.events.map((e) => eventRow(e, day))}
                 </div>
               </article>
             );
@@ -699,15 +836,21 @@ const Knots3rdSpace = () => {
           className="k3s-sheet-wrap"
           role="dialog"
           aria-modal="true"
-          aria-label={session ? "Book your stall" : "RSVP for the BLEKO Takeover"}
+          aria-label={session ? (session.product === "stall" ? "Book your stall" : "Buy tickets") : "RSVP for the BLEKO Takeover"}
         >
           <button type="button" className="k3s-sheet-backdrop" aria-label="Close" onClick={closeSheet} />
           <div className="k3s-sheet">
             <div className="k3s-sheet-head">
               <div>
-                <p className="k3s-sheet-title">{session ? "Market stall · Sun 20 Dec" : BLEKO_NIGHT}</p>
+                <p className="k3s-sheet-title">
+                  {session ? (session.product === "stall" ? "Market stall · Sun 20 Dec" : "Art exhibition · Fri 18 Dec") : BLEKO_NIGHT}
+                </p>
                 <p className="k3s-sheet-sub">
-                  {session ? `${dollars(session.total)} AUD · add your brand below` : `${BLEKO_HOURS} · free with an RSVP, $15 at the door`}
+                  {session
+                    ? session.product === "stall"
+                      ? `${dollars(session.total)} AUD · add your brand below`
+                      : `${session.quantity} ${session.quantity === 1 ? "ticket" : "tickets"} · ${dollars(session.total)} AUD · day and night`
+                    : `${BLEKO_HOURS} · free with an RSVP, $15 at the door`}
                 </p>
               </div>
               <button type="button" className="k3s-sheet-close" onClick={closeSheet} aria-label="Close">
@@ -811,7 +954,6 @@ const STYLE = `
   .k3s-date { margin: 0; display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; }
   .k3s-date-wd { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--taupe); }
   .k3s-date-dm { font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: -0.02em; color: var(--bone); }
-  .k3s-day-note { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--bone); }
   .k3s-day-title { margin: 8px 0 0; font-weight: 700; font-size: 22px; line-height: 1.05; letter-spacing: -0.01em; text-transform: uppercase; color: var(--bone); }
 
   .k3s-event { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -846,6 +988,32 @@ const STYLE = `
   .k3s-btn:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
   .k3s-btn:disabled { background: transparent; color: var(--taupe); border-color: var(--line); cursor: default; }
   .k3s-message { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--bone); }
+
+  /* Tickets for the whole day, under its name: what one covers, how many, and the button */
+  .k3s-sale { container-type: inline-size; }
+  .k3s-sale-text { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--bone); }
+  .k3s-buy { display: flex; gap: 10px; align-items: stretch; margin-top: 12px; }
+  /* Not room for the picker and the whole label ("Get tickets · $100") side by side:
+     the picker on its own row, then the button, both full width. */
+  @container (max-width: 340px) {
+    .k3s-buy { flex-direction: column; }
+    .k3s-buy .k3s-stepper { justify-content: space-between; }
+    .k3s-buy .k3s-btn { flex: none; }
+  }
+  .k3s-stepper { display: flex; align-items: center; border: 1px solid rgba(239,232,220,0.24); border-radius: 999px; flex-shrink: 0; }
+  .k3s-stepper button {
+    width: 40px; height: 50px; background: none; border: 0; color: var(--bone); font-size: 20px; cursor: pointer;
+    font-family: inherit; touch-action: manipulation; border-radius: 999px;
+  }
+  .k3s-stepper button:disabled { opacity: 0.3; cursor: default; }
+  .k3s-stepper button:focus-visible { outline: 2px solid var(--bone); outline-offset: -4px; }
+  .k3s-qty {
+    width: 3.2ch; min-width: 26px; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: center;
+    font-family: inherit; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--bone);
+    -moz-appearance: textfield; appearance: textfield; outline: none; caret-color: var(--bone);
+  }
+  .k3s-qty:focus { border-bottom: 1px solid rgba(239,232,220,0.5); }
+  .k3s-qty:disabled { opacity: 0.3; -webkit-text-fill-color: var(--bone); }
 
   .k3s-sellers { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px dashed rgba(239,232,220,0.3); }
   .k3s-sellers-label { margin: 0; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bone); }
