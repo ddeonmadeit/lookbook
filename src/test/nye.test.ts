@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type Availability,
+  NYE_CODES,
   NYE_MIDNIGHT,
   NYE_TIERS,
   NYE_VERSION,
+  codeOf,
   countdownParts,
   currentPrice,
   dollars,
@@ -69,6 +71,19 @@ describe("the releases", () => {
         { tier: "second", name: "Second release", price: 30, quantity: 2 },
       ]),
     ).toBe("1 × First release + 2 × Second release");
+  });
+});
+
+describe("discount codes", () => {
+  it("NaughtySoldier is set up: 15% off, typed into the payment form", () => {
+    expect(NYE_CODES).toEqual([{ code: "NaughtySoldier", off: "15% off" }]);
+  });
+  it("are read off what an order was paid with", () => {
+    expect(codeOf({ notes: "NYE ticket · code NaughtySoldier" })).toBe("NaughtySoldier");
+    expect(codeOf({ notes: "NYE ticket · code (a discount code)" })).toBe("(a discount code)");
+    expect(codeOf({ notes: "NYE ticket" })).toBeNull();
+    expect(codeOf({ notes: null })).toBeNull();
+    expect(codeOf({})).toBeNull();
   });
 });
 

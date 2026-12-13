@@ -18,6 +18,10 @@
 // count are decided here — and stay here: the page is only ever told what's
 // on sale, at what price, and what's sold out, never how many.
 //
+// Discount codes (e.g. NaughtySoldier, 15% off) live in Stripe as promotion
+// codes, and buyers type them into Stripe's payment form; the code used is
+// written on the order (its notes), and its total is what was actually paid.
+//
 // The owner can also mark any release sold out by hand, whatever's left:
 // https://knotsss.com/nye/controls.json (in the repo at public/nye/controls.json)
 // lists the releases to switch off. Those switches can only stop sales —
@@ -179,7 +183,22 @@ interface PaidOrder {
 }
 
 /** Records a completed payment against its order. Returns the order only for the call that did it. */
-async function markPaid(db: SupabaseClient, orderId: string, session: Stripe.Checkout.Session) {
+/** The discount code a buyer typed into Stripe's form (e.g. "NaughtySoldier"), or null if they didn't. */
+async function codeUsed(stripe: Stripe, session: Stripe.Checkout.Session): Promise<string | null> {
+  if (!session.total_details?.amount_discount) return null;
+  const promo = session.discounts?.find((d) => d.promotion_code)?.promotion_code;
+  if (!promo) return "(a discount)";
+  if (typeof promo !== "string") return promo.code;
+  try {
+    return (await stripe.promotionCodes.retrieve(promo)).code;
+  } catch (err) {
+    console.error("could not look up the discount code", err);
+    return "(a discount code)";
+  }
+}
+
+async function markPaid(db: SupabaseClient, stripe: Stripe, orderId: string, session: Stripe.Checkout.Session) {
+  const code = await codeUsed(stripe, session);
   const { data } = await db
     .from("orders")
     .update({
@@ -191,6 +210,7 @@ async function markPaid(db: SupabaseClient, orderId: string, session: Stripe.Che
       customer_phone: session.customer_details?.phone ?? null,
       subtotal: (session.amount_subtotal ?? 0) / 100,
       total: (session.amount_total ?? 0) / 100,
+      ...(code ? { notes: `NYE ticket · code ${code}` } : {}),
     })
     .eq("id", orderId)
     .in("status", ["pending", "cancelled"])
@@ -215,7 +235,7 @@ async function settleStaleHolds(db: SupabaseClient, stripe: Stripe, orders: Tick
       }
       const session = await stripe.checkout.sessions.retrieve(o.payment_id);
       if (session.status === "complete" && session.payment_status !== "unpaid") {
-        const paid = await markPaid(db, o.id, session);
+        const paid = await markPaid(db, stripe, o.id, session);
         if (paid) await sendTicketEmail(db, paid);
         o.status = "paid";
       } else if (session.status === "expired") {
@@ -505,6 +525,8 @@ Deno.serve(async (req) => {
             },
           })),
           submit_type: "pay",
+          // Discount codes (promotion codes in Stripe, e.g. NaughtySoldier) are typed in here.
+          allow_promotion_codes: true,
           expires_at: Math.floor(now / 1000) + SESSION_MINUTES * 60,
           metadata,
           // Card statements read "KNOTS* NYE TICKETS", so buyers recognise the charge.
@@ -535,7 +557,7 @@ Deno.serve(async (req) => {
       const paid = session.status === "complete" && session.payment_status !== "unpaid";
       if (!paid) return json({ status: session.status, ticket: null });
 
-      const flipped = await markPaid(db, orderId, session);
+      const flipped = await markPaid(db, stripe, orderId, session);
       if (flipped) await sendTicketEmail(db, flipped);
       const { data: row } = await db.from("orders").select("items").eq("id", orderId).maybeSingle();
       const items = ((row?.items ?? []) as TicketItem[]);

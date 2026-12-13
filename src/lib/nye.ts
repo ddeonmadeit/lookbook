@@ -34,6 +34,15 @@ export const NYE_TIERS: Tier[] = [
   { id: "final", name: "Final release", price: 40, status: "next" },
 ];
 
+/**
+ * Discount codes set up in Stripe for NYE (promotion codes, typed into the payment form), as the
+ * dashboard describes them. Stripe decides what a code takes off; this is only the label.
+ */
+export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
+
+/** The discount code an order was paid with, from its notes ("NYE ticket · code NaughtySoldier"), or null. */
+export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
+
 /** The version of the nye-tickets function this page is built for. */
 export const NYE_VERSION = 7;
 
