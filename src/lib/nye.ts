@@ -29,13 +29,13 @@ export interface Tier {
 
 /** The releases as shown before the server answers. */
 export const NYE_TIERS: Tier[] = [
-  { id: "first", name: "First release", price: 15, status: "on-sale" },
-  { id: "second", name: "Second release", price: 20, status: "next" },
-  { id: "final", name: "Final release", price: 30, status: "next" },
+  { id: "first", name: "First release", price: 20, status: "on-sale" },
+  { id: "second", name: "Second release", price: 30, status: "next" },
+  { id: "final", name: "Final release", price: 40, status: "next" },
 ];
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 6;
+export const NYE_VERSION = 7;
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {
