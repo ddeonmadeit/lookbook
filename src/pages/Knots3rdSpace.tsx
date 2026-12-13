@@ -325,8 +325,8 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
 /**
  * Knots 3rd Space: a week at 83 Oxford St. One card per day: what's on, from
  * the schedule, under the day's flyer once it has one. Brand stalls at the market are paid
- * for right here, in Stripe's form; the BLEKO night is free with an RSVP;
- * everything else is free and open.
+ * for right here, in Stripe's form; the BLEKO night is free with an RSVP; the
+ * art exhibition day is $10 entry; everything else is free and open.
  */
 const Knots3rdSpace = () => {
   const [availability, setAvailability] = useState<K3sAvailability | null>(null);
@@ -611,7 +611,13 @@ const Knots3rdSpace = () => {
       </p>
       <h4 className="k3s-event-title">{e.title}</h4>
       {e.blurb && <p className="k3s-event-blurb">{e.blurb}</p>}
-      {e.entry === "rsvp" ? rsvpBlock : <p className="k3s-tag">Free entry</p>}
+      {e.entry === "rsvp" ? (
+        rsvpBlock
+      ) : e.entry === "paid" ? (
+        <p className="k3s-tag is-paid">{dollars(e.price ?? 0)} entry</p>
+      ) : (
+        <p className="k3s-tag">Free entry</p>
+      )}
       {e.stalls && stallsBlock}
     </section>
   );
@@ -663,6 +669,7 @@ const Knots3rdSpace = () => {
                     <span className="k3s-date-dm">{date}</span>
                   </h2>
                   <h3 className="k3s-day-title">{day.title}</h3>
+                  {day.note && <p className="k3s-day-note">{day.note}</p>}
                   {day.events.map(eventRow)}
                 </div>
               </article>
@@ -804,6 +811,7 @@ const STYLE = `
   .k3s-date { margin: 0; display: flex; align-items: baseline; gap: 10px; text-transform: uppercase; }
   .k3s-date-wd { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--taupe); }
   .k3s-date-dm { font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: -0.02em; color: var(--bone); }
+  .k3s-day-note { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--bone); }
   .k3s-day-title { margin: 8px 0 0; font-weight: 700; font-size: 22px; line-height: 1.05; letter-spacing: -0.01em; text-transform: uppercase; color: var(--bone); }
 
   .k3s-event { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
