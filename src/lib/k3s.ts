@@ -1,10 +1,11 @@
 /**
  * Knots 3rd Space: 83 Oxford St, Sydney, 18–24 December 2026. What's on each
- * day (as on the schedule poster), and the two things the page takes care of,
- * both through supabase/functions/k3s-tickets: stalls brands can book at the
- * Local Brands Market, and the RSVP list for the BLEKO Takeover (free entry;
- * the list is in the dashboard). The art exhibition day is $10 entry, day and
- * night (not sold here); everything else is free and open.
+ * day (as on the schedule poster), and the three things the page takes care of,
+ * all through supabase/functions/k3s-tickets: $10 tickets for the Paint & Sip
+ * Art Exhibition (one covers the day and the night), stalls brands can book at
+ * the Local Brands Market, and the RSVP list for the BLEKO Takeover (free entry).
+ * Ticket holders, stalls and the list are all in the dashboard. Everything else
+ * is free and open.
  *
  * To add a day, a session, times or a flyer, edit DAYS below.
  */
@@ -21,11 +22,14 @@ export const K3S = {
   instagram: "knots.raw",
 } as const;
 
-/** What's for sale: brand stalls at the market. */
-export type ProductId = "stall";
+/** Entry sold on the page: the art exhibition (one ticket for the day and the night). */
+export type TicketId = "art";
 
-/** Shown until the server says otherwise (it decides the real price). */
-export const PRICES: Record<ProductId, number> = { stall: 75 };
+/** What's for sale: art exhibition tickets, and brand stalls at the market. */
+export type ProductId = TicketId | "stall";
+
+/** Shown until the server says otherwise (it decides the real prices). */
+export const PRICES: Record<ProductId, number> = { art: 10, stall: 75 };
 
 /** Free-entry nights with an RSVP list. */
 export type RsvpId = "bleko";
@@ -38,10 +42,8 @@ export interface K3sEvent {
   blurb?: string;
   /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day, Sunset or Night. */
   time?: string;
-  /** Free and open, free with an RSVP (the BLEKO night), or paid entry (the art exhibition day). */
-  entry: "free" | "rsvp" | "paid";
-  /** With paid entry: what it costs to get in, in dollars (paid on the day, not sold here). */
-  price?: number;
+  /** Free and open, free with an RSVP (the BLEKO night), or with the day's ticket (the art exhibition). */
+  entry: "free" | "rsvp" | "ticket";
   /** Brands can book a stall for this one. */
   stalls?: boolean;
 }
@@ -54,8 +56,8 @@ export interface K3sDay {
   date: string;
   /** The day's name, as on the schedule. */
   title: string;
-  /** A line under the name that goes for the whole day, e.g. what a ticket covers. */
-  note?: string;
+  /** Tickets sold on the page, good for the whole day (day and night): which ones. */
+  tickets?: TicketId;
   /** The flyer's image (an import from src/assets/k3s), or null: the card shows without one. */
   flyer: string | null;
   events: K3sEvent[];
@@ -65,11 +67,11 @@ export const DAYS: K3sDay[] = [
   {
     date: "2026-12-18",
     title: "Paint & Sip Art Exhibition",
-    note: "One $10 ticket covers the day and the night, whichever you buy it for.",
+    tickets: "art",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "paid", price: 10 },
-      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "paid", price: 10 },
+      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "ticket" },
+      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "ticket" },
     ],
   },
   {
@@ -120,11 +122,16 @@ export type SaleState = "loading" | "unavailable" | "on-sale" | "sold-out" | "cl
 export function saleState(availability: K3sAvailability | null, failed: boolean, product: ProductId): SaleState {
   const p = availability?.products?.[product];
   if (p) return p.status;
-  return failed ? "unavailable" : "loading";
+  // An answer without it is from before it went on sale: as good as unreachable.
+  return failed || availability ? "unavailable" : "loading";
 }
 
 export const priceOf = (availability: K3sAvailability | null, product: ProductId) =>
   availability?.products?.[product]?.price ?? PRICES[product];
+
+/** The most one order can ask for: the server's say (never how many are left), or one stall / 10 tickets until it's heard from. */
+export const maxPerOrder = (availability: K3sAvailability | null, product: ProductId) =>
+  Math.max(1, availability?.products?.[product]?.max_per_order ?? (product === "stall" ? 1 : 10));
 
 export type RsvpState = "loading" | "unavailable" | "open" | "full" | "closed";
 
@@ -136,7 +143,7 @@ export function rsvpState(availability: K3sAvailability | null, failed: boolean,
   return failed || availability ? "unavailable" : "loading";
 }
 
-/** A stall booked on this device, kept so it's still here after a reload. */
+/** A stall booked or tickets bought on this device, kept so they're still here after a reload. */
 export interface K3sBooking {
   product: ProductId;
   ref: string;
@@ -171,7 +178,7 @@ function keptList<T extends { ref: string }>(key: string, valid: (x: T) => boole
   return { read, save };
 }
 
-const bookings = keptList<K3sBooking>("knots-3rd-space-bookings", (b) => b.product === "stall");
+const bookings = keptList<K3sBooking>("knots-3rd-space-bookings", (b) => b.product === "stall" || b.product === "art");
 export const savedBookings = bookings.read;
 export const saveBooking = bookings.save;
 

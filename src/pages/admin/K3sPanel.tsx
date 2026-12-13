@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ListChecks, Store, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ListChecks, Store, Ticket, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ticketCount, ticketRef } from "@/lib/nye";
@@ -14,12 +14,14 @@ const LINK = "https://knotsss.com/knots-3rd-space";
  */
 const LIST_SIZE = 200;
 const STALLS = 10;
+const TICKETS = 200;
+const ART_EVENT = "k3s-2026-art";
 const BLEKO = "k3s-2026-bleko";
 const STALL_EVENT = "k3s-2026-stall";
-// How long a stall is held for a brand paying (Stripe's 30-minute session, plus slack).
+// How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
-type List = "bleko" | "stall";
+type List = "art" | "bleko" | "stall";
 
 interface Rsvp {
   id: string;
@@ -31,7 +33,7 @@ interface Rsvp {
   checked_in_at: string | null;
 }
 
-interface StallOrder {
+interface Order {
   id: string;
   items: Array<{ quantity?: number; brand?: string; instagram?: string }>;
   status: string;
@@ -43,8 +45,8 @@ interface StallOrder {
 }
 
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const brandOf = (o: StallOrder) => o.items[0]?.brand || "";
-const instagramOf = (o: StallOrder) => o.items[0]?.instagram || "";
+const brandOf = (o: Order) => o.items[0]?.brand || "";
+const instagramOf = (o: Order) => o.items[0]?.instagram || "";
 /**
  * A number as people read it here: +61412345678 → "0412 345 678",
  * +61298765432 → "02 9876 5432"; other countries as stored. (Also how it goes
@@ -105,14 +107,17 @@ const igLink = (handle: string) => (
 );
 
 /**
- * Knots 3rd Space (83 Oxford St, 18–24 Dec): the RSVP list for the BLEKO
- * Takeover (free entry) with check-in at the door and a download, and the
- * brands who've booked a stall at the Local Brands Market.
+ * Knots 3rd Space (83 Oxford St, 18–24 Dec): who's bought tickets for the
+ * art exhibition and the RSVP list for the BLEKO Takeover (free entry), each
+ * with check-in at the door and a download, and the brands who've booked a
+ * stall at the Local Brands Market.
  */
 const K3sPanel = () => {
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
-  const [stalls, setStalls] = useState<StallOrder[]>([]);
+  const [stalls, setStalls] = useState<Order[]>([]);
   const [heldStalls, setHeldStalls] = useState(0);
+  const [tickets, setTickets] = useState<Order[]>([]);
+  const [heldTickets, setHeldTickets] = useState(0);
   const [open, setOpen] = useState<List | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -120,22 +125,32 @@ const K3sPanel = () => {
   const [reachable, setReachable] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
-    const [list, orders] = await Promise.all([
-      supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
+    const ordersFor = (event: string) =>
       supabase
         .from("orders")
         .select("id,items,status,customer_name,customer_email,customer_phone,total,created_at")
-        .contains("items", JSON.stringify([{ kind: "ticket", event: STALL_EVENT }]))
+        .contains("items", JSON.stringify([{ kind: "ticket", event }]))
         .in("status", ["paid", "fulfilled", "refunded", "pending"])
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false });
+    const [list, stallRows, ticketRows] = await Promise.all([
+      supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
+      ordersFor(STALL_EVENT),
+      ordersFor(ART_EVENT),
     ]);
     if (!list.error) setRsvps((list.data as Rsvp[]) ?? []);
-    if (!orders.error) {
-      const rows = (orders.data as unknown as StallOrder[]) ?? [];
-      const since = Date.now() - HOLD_MS;
-      // Stalls held right now by brands part-way through paying.
-      setHeldStalls(rows.filter((o) => o.status === "pending" && Date.parse(o.created_at) > since).reduce((n, o) => n + ticketCount(o), 0));
+    const since = Date.now() - HOLD_MS;
+    // Held right now by people part-way through paying.
+    const heldNow = (rows: Order[]) =>
+      rows.filter((o) => o.status === "pending" && Date.parse(o.created_at) > since).reduce((n, o) => n + ticketCount(o), 0);
+    if (!stallRows.error) {
+      const rows = (stallRows.data as unknown as Order[]) ?? [];
+      setHeldStalls(heldNow(rows));
       setStalls(rows.filter((o) => o.status !== "pending"));
+    }
+    if (!ticketRows.error) {
+      const rows = (ticketRows.data as unknown as Order[]) ?? [];
+      setHeldTickets(heldNow(rows));
+      setTickets(rows.filter((o) => o.status !== "pending"));
     }
   }, []);
 
@@ -145,14 +160,17 @@ const K3sPanel = () => {
     const id = setInterval(() => document.visibilityState === "visible" && load(), 30_000);
     supabase.functions
       .invoke("k3s-tickets", { body: { action: "availability" } })
-      .then(({ data, error }) => setReachable(!error && Boolean((data as { rsvp?: unknown } | null)?.rsvp)))
+      .then(({ data, error }) => {
+        const d = data as { rsvp?: unknown; products?: { art?: unknown } } | null;
+        setReachable(!error && Boolean(d?.rsvp) && Boolean(d?.products?.art));
+      })
       .catch(() => setReachable(false));
     // The owner's switches (public/knots-3rd-space/controls.json, published with the site).
     fetch(`/knots-3rd-space/controls.json?t=${Date.now()}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((c: { sold_out?: string[]; all_sold_out?: boolean } | null) => {
         if (!c) return setSwitchedOff([]);
-        setSwitchedOff(c.all_sold_out ? ["bleko", "stall"] : (c.sold_out ?? []).filter((id) => id === "bleko" || id === "stall"));
+        setSwitchedOff(c.all_sold_out ? ["art", "bleko", "stall"] : (c.sold_out ?? []).filter((id) => id === "art" || id === "bleko" || id === "stall"));
       })
       .catch(() => setSwitchedOff(null));
     return () => clearInterval(id);
@@ -162,6 +180,16 @@ const K3sPanel = () => {
   const stallCount = validStalls.reduce((n, o) => n + ticketCount(o), 0);
   const stallTaken = validStalls.reduce((n, o) => n + (Number(o.total) || 0), 0);
   const inside = rsvps.filter((r) => r.checked_in_at).length;
+  const validTickets = tickets.filter((o) => o.status !== "refunded");
+  const ticketsSold = validTickets.reduce((n, o) => n + ticketCount(o), 0);
+  const ticketsTaken = validTickets.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const ticketsIn = validTickets.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0);
+
+  const shownTickets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = [...tickets].sort((a, b) => a.customer_name.localeCompare(b.customer_name));
+    return q ? list.filter((o) => [o.customer_name, o.customer_email, ticketRef(o.id)].some((v) => v?.toLowerCase().includes(q))) : list;
+  }, [tickets, search]);
 
   const shownRsvps = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -180,6 +208,19 @@ const K3sPanel = () => {
         )
       : list;
   }, [stalls, search]);
+
+  /** At the door: in (the order's marked fulfilled, as for NYE), or tap again to undo. */
+  const toggleTicket = async (o: Order) => {
+    const next = o.status === "fulfilled" ? "paid" : "fulfilled";
+    setBusy(o.id);
+    setTickets((all) => all.map((x) => (x.id === o.id ? { ...x, status: next } : x)));
+    const { error } = await supabase.from("orders").update({ status: next }).eq("id", o.id);
+    setBusy(null);
+    if (error) {
+      setTickets((all) => all.map((x) => (x.id === o.id ? { ...x, status: o.status } : x)));
+      toast.error("Couldn't update", { description: error.message });
+    }
+  };
 
   const toggleIn = async (r: Rsvp) => {
     const next = r.checked_in_at ? null : new Date().toISOString();
@@ -202,6 +243,16 @@ const K3sPanel = () => {
     setRsvps((all) => all.filter((x) => x.id !== r.id));
     toast.success(`${r.name} is off the list`);
   };
+
+  /** Everyone with a ticket, A–Z, whatever's typed in the search. */
+  const exportTickets = () =>
+    downloadCsv(
+      "knots-3rd-space-art-exhibition-tickets.csv",
+      ["name", "email", "tickets", "ref", "status", "paid"],
+      [...tickets]
+        .sort((a, b) => a.customer_name.localeCompare(b.customer_name))
+        .map((o) => [o.customer_name, o.customer_email, ticketCount(o), ticketRef(o.id), o.status === "fulfilled" ? "checked in" : o.status, Number(o.total).toFixed(2)]),
+    );
 
   /** The whole list, whatever's typed in the search. */
   const exportRsvps = () =>
@@ -269,6 +320,51 @@ const K3sPanel = () => {
     </div>
   );
   const empty = (text: string) => <p className="font-body text-[12px] text-muted-foreground py-4 text-center">{text}</p>;
+
+  const ticketList = (
+    <div className="space-y-2">
+      {searchBox("Search name, email, ref…")}
+      {shownTickets.length === 0 ? (
+        empty(tickets.length === 0 ? "No tickets sold yet." : "Nobody matches that search.")
+      ) : (
+        <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
+          {shownTickets.map((o) => {
+            const inDoor = o.status === "fulfilled";
+            const refunded = o.status === "refunded";
+            return (
+              <li key={o.id} className="px-4 py-2.5 flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className={`font-body text-[13px] truncate ${refunded ? "line-through text-muted-foreground" : ""}`}>
+                    {o.customer_name} <span className="text-muted-foreground">× {ticketCount(o)}</span>
+                  </p>
+                  <p className="font-body text-[11px] text-muted-foreground truncate">
+                    <span className="font-mono">{ticketRef(o.id)}</span> ·{" "}
+                    <a href={`mailto:${o.customer_email}`} className="underline underline-offset-2">
+                      {o.customer_email}
+                    </a>
+                    {refunded ? " · refunded" : ""}
+                  </p>
+                </div>
+                {!refunded && (
+                  <Button
+                    size="sm"
+                    variant={inDoor ? "default" : "outline"}
+                    onClick={() => toggleTicket(o)}
+                    disabled={busy === o.id}
+                    className="h-9 max-sm:h-10 flex-shrink-0"
+                    aria-pressed={inDoor}
+                  >
+                    {inDoor ? <Check className="w-4 h-4 mr-1" /> : null}
+                    {inDoor ? "In" : "Check in"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 
   const guestList = (
     <div className="space-y-2">
@@ -407,11 +503,51 @@ const K3sPanel = () => {
 
       {reachable === false && (
         <p className="font-body text-[11px] text-muted-foreground">
-          RSVPs and stall bookings aren't switched on yet (the k3s-tickets function isn't up to date).
+          Ticket sales, RSVPs and stall bookings aren't all switched on yet (the k3s-tickets function isn't up to date).
         </p>
       )}
 
       <div className="flex items-start justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+            <Ticket className="w-3.5 h-3.5 flex-shrink-0" /> Paint &amp; Sip Art Exhibition · tickets
+          </p>
+          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Fri 18 Dec, 12pm–10pm · $10, one ticket for the day and the night</p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={exportTickets}
+          disabled={tickets.length === 0}
+          className="h-9 max-sm:h-10 flex-shrink-0"
+          aria-label="Download the art exhibition ticket list"
+        >
+          <Download className="w-4 h-4 mr-1.5" />
+          Download list
+        </Button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {stat("Sold", (
+          <>
+            {ticketsSold}
+            <span className="text-muted-foreground text-[12px]"> / {TICKETS}</span>
+          </>
+        ))}
+        {stat("Taken", money(ticketsTaken))}
+        {stat("Checked in", ticketsIn)}
+      </div>
+      {bar(
+        "Tickets",
+        ticketsSold,
+        TICKETS,
+        "sold out",
+        Boolean(switchedOff?.includes("art")),
+        heldTickets > 0 ? `${heldTickets} held by people paying right now.` : undefined,
+      )}
+      {listToggle("art", `Ticket holders (${validTickets.length})`)}
+      {open === "art" && ticketList}
+
+      <div className="flex items-start justify-between gap-3 pt-2 border-t border-border">
         <div className="min-w-0">
           <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
             <ListChecks className="w-3.5 h-3.5 flex-shrink-0" /> BLEKO Takeover · RSVPs
@@ -462,9 +598,11 @@ const K3sPanel = () => {
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
-            ? `Switched off by you: ${switchedOff.map((p) => (p === "bleko" ? "new BLEKO RSVPs" : "stall bookings")).join(", ")}. `
+            ? `Switched off by you: ${switchedOff
+                .map((p) => (p === "art" ? "art exhibition ticket sales" : p === "bleko" ? "new BLEKO RSVPs" : "stall bookings"))
+                .join(", ")}. `
             : ""}
-          Ask Claude to close RSVPs or stall bookings, or open them again.
+          Ask Claude to stop ticket sales, RSVPs or stall bookings, or open them again.
         </p>
       )}
     </section>

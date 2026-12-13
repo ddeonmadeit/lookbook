@@ -1,5 +1,7 @@
 // Knots 3rd Space (83 Oxford St, Sydney, 18–24 Dec 2026), on
 // knotsss.com/knots-3rd-space:
+//   • tickets for the Paint & Sip Art Exhibition (18 Dec): $10, and one ticket
+//     covers the day and the night,
 //   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for, and
 //   • the RSVP list for the BLEKO Takeover (night of 19 Dec): entry is free, people
 //     put their name and number down, and the dashboard keeps the list (table
@@ -34,6 +36,24 @@ const VENUE = "Knots 3rd Space, 83 Oxford St, Sydney";
 
 /** What's for sale. Prices in AUD; capacities are never shown to anyone. */
 const PRODUCTS = {
+  art: {
+    id: "art",
+    event: "k3s-2026-art",
+    /** On Stripe's form and the buyer's receipt. */
+    item: "Paint & Sip Art Exhibition — entry, day & night",
+    details: `${VENUE} · Fri 18 Dec 2026, 12pm–10pm · one ticket covers the day and the night`,
+    price: 10,
+    capacity: 200,
+    /** Up to 10 at once, for a group. */
+    maxPerOrder: 10,
+    /** Sales close when the night ends (day 12pm–6pm, night 6pm–10pm). */
+    salesEnd: "2026-12-18T22:00:00+11:00",
+    /** Card statements read "KNOTS* ART EXHIBITION". */
+    descriptor: "ART EXHIBITION",
+    /** The order's note, and (with how many) the payment's description. */
+    label: "Art exhibition ticket",
+    stall: false,
+  },
   stall: {
     id: "stall",
     event: "k3s-2026-stall",
@@ -48,6 +68,7 @@ const PRODUCTS = {
     salesEnd: "2026-12-20T00:00:00+11:00",
     /** Card statements read "KNOTS* POPUP STALL". */
     descriptor: "POPUP STALL",
+    label: "Pop-up stall",
     stall: true,
   },
 } as const;
@@ -71,8 +92,11 @@ type RsvpId = keyof typeof RSVPS;
 type Rsvp = (typeof RSVPS)[RsvpId];
 const rsvpOf = (id: unknown): Rsvp | null => (typeof id === "string" && id in RSVPS ? RSVPS[id as RsvpId] : null);
 
-/** Lets the page and dashboard tell this version from later ones. 2: BLEKO went from tickets to RSVPs. */
-const VERSION = 2;
+/**
+ * Lets the page and dashboard tell this version from later ones. 2: BLEKO went from tickets to
+ * RSVPs. 3: tickets for the art exhibition.
+ */
+const VERSION = 3;
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/knots-3rd-space/controls.json";
@@ -196,7 +220,7 @@ async function markPaid(db: SupabaseClient, p: Product, orderId: string, session
     const { brand, instagram } = stallDetails(session);
     const { data: row } = await db.from("orders").select("items").eq("id", orderId).maybeSingle();
     update.items = ((row?.items ?? []) as Item[]).map((it) => ({ ...it, brand, instagram }));
-    update.notes = ["Pop-up stall", brand && `Brand: ${brand}`, instagram && `Instagram: ${instagram}`].filter(Boolean).join(" · ");
+    update.notes = [p.label, brand && `Brand: ${brand}`, instagram && `Instagram: ${instagram}`].filter(Boolean).join(" · ");
   }
   const { data } = await db
     .from("orders")
@@ -421,7 +445,7 @@ async function hold(db: SupabaseClient, stripe: Stripe, p: Product, quantity: nu
         currency: CURRENCY.toUpperCase(),
         customer_name: "(pending payment)",
         customer_email: "(pending payment)",
-        notes: p.stall ? "Pop-up stall" : "KNOTS X BLEKO ticket",
+        notes: p.label,
         status: "pending",
         payment_provider: "stripe",
       })
@@ -552,7 +576,7 @@ Deno.serve(async (req) => {
           metadata,
           payment_intent_data: {
             metadata,
-            description: p.stall ? "KNOTS 3rd Space — pop-up stall" : `KNOTS X BLEKO × ${quantity}`,
+            description: p.stall ? "KNOTS 3rd Space — pop-up stall" : `KNOTS 3rd Space — ${p.label} × ${quantity}`,
             statement_descriptor_suffix: p.descriptor,
           },
           // A stall needs to know who's coming: the brand, its Instagram, and a number for the day.

@@ -6,6 +6,7 @@ import {
   SLOTS,
   type K3sAvailability,
   dayLabel,
+  maxPerOrder,
   priceOf,
   rsvpState,
   saleState,
@@ -16,9 +17,9 @@ import {
 } from "@/lib/k3s";
 
 const av = (over: Partial<K3sAvailability> = {}): K3sAvailability => ({
-  version: 2,
+  version: 3,
   currency: "AUD",
-  products: { stall: { price: 75, status: "on-sale", max_per_order: 1 } },
+  products: { art: { price: 10, status: "on-sale", max_per_order: 10 }, stall: { price: 75, status: "on-sale", max_per_order: 1 } },
   rsvp: { bleko: { status: "open" } },
   ...over,
 });
@@ -54,13 +55,14 @@ describe("Knots 3rd Space", () => {
     }
   });
 
-  it("is $10 entry for the art exhibition, day and night; the BLEKO night takes RSVPs, with $15 tickets at the door; the rest is free", () => {
-    const events = DAYS.flatMap((d) => d.events.map((e) => ({ ...e, date: d.date })));
-    const paid = events.filter((e) => e.entry === "paid").map((e) => `${e.date} ${e.slot}: $${e.price}`);
-    expect(paid).toEqual(["2026-12-18 day: $10", "2026-12-18 night: $10"]);
-    // One ticket covers both, and the card says so (at the price the sessions show).
-    expect(DAYS[0].note).toBe("One $10 ticket covers the day and the night, whichever you buy it for.");
-    expect(DAYS.filter((d) => d.note).map((d) => d.date)).toEqual(["2026-12-18"]);
+  it("sells $10 art exhibition tickets, one for the day and the night; the BLEKO night takes RSVPs, with $15 tickets at the door; the rest is free", () => {
+    const events = DAYS.flatMap((d) => d.events.map((e) => ({ ...e, date: d.date, tickets: d.tickets })));
+    // Both sessions on the 18th are in with the day's ticket, sold on the page.
+    expect(events.filter((e) => e.entry === "ticket").map((e) => `${e.date} ${e.slot}: ${e.tickets}`)).toEqual(["2026-12-18 day: art", "2026-12-18 night: art"]);
+    expect(DAYS.filter((d) => d.tickets).map((d) => [d.date, d.tickets])).toEqual([["2026-12-18", "art"]]);
+    expect(PRICES.art).toBe(10);
+    // Only a day with tickets has sessions that need one.
+    expect(events.every((e) => (e.entry === "ticket") === Boolean(e.tickets))).toBe(true);
     const rsvp = events.filter((e) => e.entry === "rsvp").map((e) => `${e.date} ${e.slot}: ${e.blurb}`);
     expect(rsvp).toEqual(["2026-12-19 night: $15 tickets at the door."]);
     expect(events.filter((e) => e.entry === "free").map((e) => `${e.date} ${e.slot}`)).toEqual([
@@ -68,10 +70,9 @@ describe("Knots 3rd Space", () => {
       "2026-12-20 day",
       "2026-12-20 night",
     ]);
-    // A price only where entry is paid, and always a real one there.
-    expect(events.every((e) => (e.entry === "paid" ? (e.price ?? 0) > 0 : e.price === undefined))).toBe(true);
-    // Tickets come up twice: the BLEKO night's at the door, and what an art exhibition one covers.
-    expect(JSON.stringify(DAYS).match(/ticket/gi)).toHaveLength(2);
+    // The only tickets the schedule's words mention are the BLEKO night's, at the door.
+    const words = DAYS.flatMap((d) => [d.title, ...d.events.flatMap((e) => [e.title, e.blurb ?? ""])]).join(" ");
+    expect(words.match(/ticket/gi)).toHaveLength(1);
   });
 
   it("takes brand stall bookings ($75) at the market only", () => {
@@ -99,6 +100,8 @@ describe("what's open", () => {
   });
   it("follows the server", () => {
     expect(saleState(av(), false, "stall")).toBe("on-sale");
+    expect(saleState(av(), false, "art")).toBe("on-sale");
+    expect(saleState(av({ products: { art: { price: 10, status: "sold-out", max_per_order: 10 } } }), false, "art")).toBe("sold-out");
     expect(saleState(av({ products: { stall: { price: 75, status: "closed", max_per_order: 1 } } }), false, "stall")).toBe("closed");
     expect(rsvpState(av(), false, "bleko")).toBe("open");
     expect(rsvpState(av({ rsvp: { bleko: { status: "full" } } }), false, "bleko")).toBe("full");
@@ -107,9 +110,21 @@ describe("what's open", () => {
   it("treats an answer from before RSVPs existed as not open yet", () => {
     expect(rsvpState(av({ rsvp: undefined }), false, "bleko")).toBe("unavailable");
   });
+  it("treats an answer from before art exhibition tickets as not on sale yet", () => {
+    expect(saleState(av({ products: { stall: { price: 75, status: "on-sale", max_per_order: 1 } } }), false, "art")).toBe("unavailable");
+    expect(saleState(av({ products: { stall: { price: 75, status: "on-sale", max_per_order: 1 } } }), false, "stall")).toBe("on-sale");
+  });
   it("prices from the server, falling back to the known price", () => {
     expect(priceOf(null, "stall")).toBe(75);
+    expect(priceOf(null, "art")).toBe(10);
     expect(priceOf(av({ products: { stall: { price: 60, status: "on-sale", max_per_order: 1 } } }), "stall")).toBe(60);
+  });
+  it("lets one order have as many tickets as the server says (10 until it's heard from), and one stall", () => {
+    expect(maxPerOrder(null, "art")).toBe(10);
+    expect(maxPerOrder(null, "stall")).toBe(1);
+    expect(maxPerOrder(av(), "art")).toBe(10);
+    expect(maxPerOrder(av({ products: { art: { price: 10, status: "on-sale", max_per_order: 4 } } }), "art")).toBe(4);
+    expect(maxPerOrder(av({ products: { art: { price: 10, status: "on-sale", max_per_order: 0 } } }), "art")).toBe(1);
   });
   it("never carries a count", () => {
     const a = av();
@@ -121,6 +136,7 @@ describe("what's open", () => {
 describe("kept on this device", () => {
   afterEach(() => localStorage.clear());
   const stall = { product: "stall" as const, ref: "KN-1", name: "Jo", email: null, quantity: 1, total: 75, currency: "AUD", brand: "Sunday Studio", instagram: "@sundaystudio" };
+  const art = { product: "art" as const, ref: "KN-T", name: "Sam Lee", email: "sam@example.com", quantity: 2, total: 20, currency: "AUD" };
   const ari = { event: "bleko" as const, ref: "KN-A", name: "Ari Ng", phone: "+61412345678", instagram: "@ari.ng" };
 
   it("stall bookings: newest first, never twice", () => {
@@ -130,6 +146,16 @@ describe("kept on this device", () => {
     expect(list.map((b) => [b.ref, b.brand])).toEqual([
       ["KN-1", "Sunday Studio Co"],
       ["KN-2", "Mo Goods"],
+    ]);
+    expect(savedBookings()).toEqual(list);
+  });
+
+  it("art exhibition tickets are kept alongside stalls", () => {
+    saveBooking(stall);
+    const list = saveBooking(art);
+    expect(list.map((b) => [b.product, b.ref])).toEqual([
+      ["art", "KN-T"],
+      ["stall", "KN-1"],
     ]);
     expect(savedBookings()).toEqual(list);
   });
