@@ -108,10 +108,11 @@ An unlisted page selling entry to the New Year's Eve rooftop party (175
 Cathedral St, Woolloomooloo, 6pm–1am): nothing links to it, search engines are
 told not to list it, and its only link goes back to the countdown.
 
-Three releases, sold in order: **first release $15 (34 tickets)**, **second
-release $20 (33)**, then **final release $30 (33)** — each opens once the one
-before sells out. An order that crosses over is split (3 tickets with one $15
-left = 1 × $15 + 2 × $20), and the buyer sees the exact split before paying.
+Three releases, sold in order: **first release $20 (34 tickets)**, **second
+release $30 (33)**, then **final release $40 (33)** — each opens once the one
+before sells out. (Until 13 Dec they were $15, $20 and $30; none had been
+sold.) An order that crosses over is split (3 tickets with one $20 left =
+1 × $20 + 2 × $30), and the buyer sees the exact split before paying.
 The page never shows — or is even sent — how many tickets there are or how
 many are left: just each release's price and whether it's on sale, still to
 come, or sold out. Buyers can take as many as they like in one order (up to

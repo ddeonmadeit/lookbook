@@ -36,14 +36,14 @@ const EVENT = {
   salesEnd: "2027-01-01T00:00:00+11:00",
 };
 
-/** In the order they sell. Prices in AUD. */
+/** In the order they sell. Prices in AUD. (Until 13 Dec: $15, $20, $30; none had been sold.) */
 const TIERS = [
-  { id: "first", name: "First release", price: 15, capacity: 34 },
-  { id: "second", name: "Second release", price: 20, capacity: 33 },
-  { id: "final", name: "Final release", price: 30, capacity: 33 },
+  { id: "first", name: "First release", price: 20, capacity: 34 },
+  { id: "second", name: "Second release", price: 30, capacity: 33 },
+  { id: "final", name: "Final release", price: 40, capacity: 33 },
 ] as const;
-/** Lets the dashboard tell this version from older ones. */
-const VERSION = 6;
+/** Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30. */
+const VERSION = 7;
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/nye/controls.json";

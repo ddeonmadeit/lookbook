@@ -23,7 +23,7 @@ import {
 type Status = "on-sale" | "sold-out" | "next";
 const avail = (statuses: [Status, Status, Status] = ["on-sale", "next", "next"], over: Partial<Availability> = {}): Availability => ({
   version: NYE_VERSION,
-  price: 15,
+  price: 20,
   current: "first",
   sold_out: false,
   currency: "AUD",
@@ -44,11 +44,11 @@ describe("the NYE countdown", () => {
 });
 
 describe("the releases", () => {
-  it("are first $15, second $20, final $30", () => {
+  it("are first $20, second $30, final $40", () => {
     expect(NYE_TIERS.map((t) => [t.name, t.price])).toEqual([
-      ["First release", 15],
-      ["Second release", 20],
-      ["Final release", 30],
+      ["First release", 20],
+      ["Second release", 30],
+      ["Final release", 40],
     ]);
   });
   it("never carry or show a count", () => {
@@ -58,15 +58,15 @@ describe("the releases", () => {
     for (const line of lines) expect(line).not.toMatch(/\d/);
   });
   it("price tickets at the release on sale", () => {
-    expect(currentPrice(tiersOf(avail()))).toBe(15);
-    expect(currentPrice(tiersOf(avail(["sold-out", "on-sale", "next"])))).toBe(20);
-    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(30);
+    expect(currentPrice(tiersOf(avail()))).toBe(20);
+    expect(currentPrice(tiersOf(avail(["sold-out", "on-sale", "next"])))).toBe(30);
+    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(40);
   });
   it("describe what the server held", () => {
     expect(
       linesLabel([
-        { tier: "first", name: "First release", price: 15, quantity: 1 },
-        { tier: "second", name: "Second release", price: 20, quantity: 2 },
+        { tier: "first", name: "First release", price: 20, quantity: 1 },
+        { tier: "second", name: "Second release", price: 30, quantity: 2 },
       ]),
     ).toBe("1 × First release + 2 × Second release");
   });

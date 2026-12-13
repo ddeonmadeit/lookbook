@@ -64,7 +64,7 @@ const TicketsSetup = ({ onCheck, checking, update }: { onCheck: () => void; chec
       </p>
       {update && (
         <p className="font-body text-[12px] text-muted-foreground leading-relaxed">
-          It sells at old prices. Update it to sell the first release at $15, then $20, then the final release at $30.
+          It sells at old prices. Update it to sell the first release at $20, then $30, then the final release at $40.
           The ticket page shows the old prices until you do.
         </p>
       )}
@@ -378,7 +378,7 @@ const NyeTicketsPanel = () => {
             const fresh = data as Availability | null;
             if (fresh && !isOutdated(fresh)) {
               setLive(fresh);
-              toast.success("Updated — first release $15 is on sale");
+              toast.success("Updated — first release $20 is on sale");
             } else toast.error("Still the old version", { description: "Paste the copied code over the function's code in Supabase and tap Deploy." });
           }}
         />
