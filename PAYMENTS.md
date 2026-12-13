@@ -139,7 +139,7 @@ on the page in `src/lib/nye.ts`.
   ticket email.
 - **Discount code `NaughtySoldier`: 15% off** every ticket in the order ($20 →
   $17, $30 → $25.50, $40 → $34). Buyers type it into Stripe's payment form
-  ("Add promotion code"; any capitals work). It's a promotion code in Stripe
+  (the "Add code" link; any capitals work). It's a promotion code in Stripe
   (Product catalogue → Coupons → "NaughtySoldier · 15% off"), with no limit on
   uses, and stops working when sales close at midnight on NYE. An order paid
   with a code keeps it in its notes and records what was really paid; the NYE
