@@ -14,7 +14,6 @@ const BLEKO_LINK = "https://knotsss.com/bleko";
  * The same numbers as in the k3s-tickets function. Only the dashboard knows
  * them; the page never sees a count.
  */
-const LIST_SIZE = 200;
 const STALLS = 10;
 const TICKETS = 200;
 const ART_EVENT = "k3s-2026-art";
@@ -574,15 +573,9 @@ const K3sPanel = () => {
         </Button>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {stat("RSVPs", (
-          <>
-            {rsvps.length}
-            <span className="text-muted-foreground text-[12px]"> / {LIST_SIZE}</span>
-          </>
-        ))}
+        {stat("RSVPs", rsvps.length)}
         {stat("Checked in", inside)}
       </div>
-      {bar("Guest list", rsvps.length, LIST_SIZE, "full", Boolean(switchedOff?.includes("bleko")))}
       {listToggle("bleko", `Guest list (${rsvps.length})`)}
       {open === "bleko" && guestList}
 

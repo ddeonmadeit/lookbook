@@ -82,8 +82,8 @@ const RSVPS = {
   bleko: {
     id: "bleko",
     event: "k3s-2026-bleko",
-    /** The list stops here: the party's 200. */
-    capacity: 200,
+    /** Where the list stops, or null for no limit: none since 14 Dec (it was 200). It can still be closed by hand. */
+    capacity: null as number | null,
     /** RSVPs close when the night ends (8pm–2am). */
     closes: "2026-12-20T02:00:00+11:00",
   },
@@ -335,19 +335,22 @@ async function rsvpCount(db: SupabaseClient, r: Rsvp, upTo?: string) {
   return count ?? 0;
 }
 
+/** Whether a list with a limit has reached it. A list without one is never full on its own. */
+const isFull = async (db: SupabaseClient, r: Rsvp) => r.capacity !== null && (await rsvpCount(db, r)) >= r.capacity;
+
 type RsvpStatus = "open" | "full" | "closed";
 
 async function rsvpStatus(db: SupabaseClient, r: Rsvp, off: Set<string>, now: number): Promise<RsvpStatus> {
   if (now >= Date.parse(r.closes)) return "closed";
-  if (off.has(r.id) || (await rsvpCount(db, r)) >= r.capacity) return "full";
+  if (off.has(r.id) || (await isFull(db, r))) return "full";
   return "open";
 }
 
 /**
  * Puts someone on a list. One RSVP per phone number: doing it again updates the name
- * and Instagram and keeps the same ref. The new name is written first and
- * checked after, against everyone who RSVP'd up to then, so two people can
- * never both take the last place.
+ * and Instagram and keeps the same ref. On a list with a limit, the new name
+ * is written first and checked after, against everyone who RSVP'd up to then,
+ * so two people can never both take the last place.
  */
 async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; phone: string; instagram: string | null }, off: Set<string>) {
   const existing = async () => {
@@ -373,7 +376,7 @@ async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; phon
 
   const found = await existing();
   if (found) return already(found);
-  if (off.has(r.id) || (await rsvpCount(db, r)) >= r.capacity) return { error: "The guest list is full." } as const;
+  if (off.has(r.id) || (await isFull(db, r))) return { error: "The guest list is full." } as const;
 
   const { data: row, error } = await db
     .from("event_rsvps")
@@ -389,7 +392,7 @@ async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; phon
     throw error;
   }
   const mine = row as RsvpRow;
-  if ((await rsvpCount(db, r, mine.created_at)) > r.capacity) {
+  if (r.capacity !== null && (await rsvpCount(db, r, mine.created_at)) > r.capacity) {
     await db.from("event_rsvps").delete().eq("id", mine.id);
     return { error: "The guest list is full." } as const;
   }
