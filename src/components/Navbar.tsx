@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { CartDrawer } from "./CartDrawer";
-import logoSrc from "@/assets/logo.gif";
+// The rotating KNOTS mark (the countdown's), in dark brown for the store's light background.
+import logoSrc from "@/assets/logo-brown.gif";
 import { useUIStore } from "@/stores/uiStore";
 import { SiteMenuButton, SiteMenuPanel } from "./SiteMenu";
 

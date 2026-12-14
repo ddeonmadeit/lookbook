@@ -831,8 +831,8 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
 
       <header className="k3s-header">
         <div className="k3s-header-start">
-          {/* The site's menu, as on every page: the way to the store. */}
-          <SiteMenu className="k3s-menu-btn" />
+          {/* The site's menu, as on every page (the way to the store), in this page's dark brown. */}
+          <SiteMenu className="k3s-menu-btn" tone="brown" />
           <Link to="/" className="k3s-home" aria-label="KNOTS — home">
             <KnotsMark className="k3s-home-mark" />
           </Link>

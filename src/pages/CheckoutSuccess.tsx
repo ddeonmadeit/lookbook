@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Check } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
 import { supabase } from "@/integrations/supabase/client";
-import logoSrc from "@/assets/logo.gif";
+import logoSrc from "@/assets/logo-brown.gif";
 import { BottomFade } from "@/components/BottomFade";
 import { SiteMenu } from "@/components/SiteMenu";
 
