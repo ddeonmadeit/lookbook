@@ -219,8 +219,10 @@ NYE page, and has its own HTML (title, description, link preview
   short form (name, phone number, Instagram optional); the `k3s-tickets`
   function checks it and adds the person to `event_rsvps` (one RSVP per number,
   tidied to +61… the same way as Contacts, so 0412 345 678 and +61 412 345 678
-  are one person; doing it again updates their details and keeps their ref). The list stops at 200 and
-  closes at 2am on the 20th; the page never says how many are on it. The
+  are one person; doing it again updates their details and keeps their ref). There's no limit on the
+  list (there was one of 200 until 14 Dec); it closes at 2am on the 20th, or
+  earlier by hand (`"bleko"` in controls.json), and the page never says how
+  many are on it. The
   person sees "You're on the list" with their ref, kept on their phone.
   (It was $10 tickets until 10 Dec; none were bought.) The direct link to share
   is **knotsss.com/bleko**: the same page, opened on the BLEKO card with its
@@ -239,7 +241,7 @@ NYE page, and has its own HTML (title, description, link preview
   holders (sold out of 200, money taken, how many are in, each buyer with how
   many tickets, their ref and email, search, check-in at the door — the order
   is marked fulfilled, as for NYE — and **Download list** for a CSV); the BLEKO
-  guest list (RSVPs out of 200, tap-to-call numbers, search by name or number,
+  guest list (how many have RSVP'd, tap-to-call numbers, search by name or number,
   check-in at the door, taking a name off, and **Download list** for a CSV of
   everyone); and the booked brands (name, Instagram, contact, email, phone,
   money taken) with their own CSV. The RSVP list is its own table, only
