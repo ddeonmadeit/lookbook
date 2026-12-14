@@ -5,6 +5,7 @@ import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe
 import { supabase } from "@/integrations/supabase/client";
 import KnotsMark from "@/components/KnotsMark";
 import K3sLogo, { K3sWhereWhen } from "@/components/K3sLogo";
+import { SiteMenu } from "@/components/SiteMenu";
 import paperUrl from "@/assets/k3s/paper.webp";
 import { paperGrainPixels } from "@/lib/paperGrain";
 import { dollars } from "@/lib/nye";
@@ -829,9 +830,13 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       <Paper />
 
       <header className="k3s-header">
-        <Link to="/" className="k3s-home" aria-label="KNOTS — home">
-          <KnotsMark className="k3s-home-mark" />
-        </Link>
+        <div className="k3s-header-start">
+          {/* The site's menu, as on every page: the way to the store. */}
+          <SiteMenu className="k3s-menu-btn" />
+          <Link to="/" className="k3s-home" aria-label="KNOTS — home">
+            <KnotsMark className="k3s-home-mark" />
+          </Link>
+        </div>
         <span className="k3s-header-meta">{K3S.datesShort}</span>
       </header>
 
@@ -983,6 +988,14 @@ const STYLE = `
     display: flex; align-items: center; justify-content: space-between;
     padding: 18px 20px 6px; max-width: 1180px; margin: 0 auto;
   }
+  .k3s-header-start { display: flex; align-items: center; gap: 12px; }
+  /* The site's menu button: the "+" as in the store, cream here, with a full-size tap area. */
+  .k3s-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -12px -4px -12px -14px;
+    padding: 0; border: 0; border-radius: 8px; background: none; color: var(--bone); cursor: pointer; transition: opacity .2s;
+  }
+  .k3s-menu-btn:hover { opacity: 0.75; }
+  .k3s-menu-btn:focus-visible { outline: 1px solid var(--bone); outline-offset: -6px; }
   .k3s-home { color: var(--bone); display: inline-flex; padding: 6px; margin: -6px; border-radius: 8px; transition: opacity .2s; }
   .k3s-home:hover { opacity: 0.75; }
   .k3s-home:focus-visible { outline: 1px solid var(--bone); outline-offset: 2px; }

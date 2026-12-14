@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { afterPageLoad } from "@/lib/pageLoad";
 import { decodeFrame, frameAt, splitFrames } from "@/lib/frames";
 import KnotsMark from "@/components/KnotsMark";
+import { SiteMenu } from "@/components/SiteMenu";
 import {
   type Availability,
   type NyeTicket,
@@ -474,8 +475,8 @@ interface Session {
 }
 
 /**
- * The unlisted NYE ticket page. Nothing links here; the only way out is the
- * KNOTS mark, back to the countdown.
+ * The unlisted NYE ticket page. Nothing links here; the way out is the site's
+ * menu, or the KNOTS mark, home.
  */
 const Nye = () => {
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -741,9 +742,13 @@ const Nye = () => {
       <div className="nye-glow" aria-hidden />
 
       <header className="nye-header">
-        <Link to="/" className="nye-home" aria-label="KNOTS — back to the countdown">
-          <KnotsMark className="nye-home-mark" />
-        </Link>
+        <div className="nye-header-start">
+          {/* The site's menu, as on every page. */}
+          <SiteMenu className="nye-menu-btn" />
+          <Link to="/" className="nye-home" aria-label="KNOTS — home">
+            <KnotsMark className="nye-home-mark" />
+          </Link>
+        </div>
         <span className="nye-header-meta">
           {NYE_EVENT.date} · {NYE_EVENT.time}
         </span>
@@ -886,6 +891,14 @@ const STYLE = `
     display: flex; align-items: center; justify-content: space-between;
     padding: 18px 20px 6px; max-width: 1180px; margin: 0 auto;
   }
+  .nye-header-start { display: flex; align-items: center; gap: 12px; }
+  /* The site's menu button: the "+" as in the store, with a full-size tap area. */
+  .nye-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -12px -4px -12px -14px;
+    padding: 0; border: 0; border-radius: 8px; background: none; color: var(--bone); cursor: pointer; transition: opacity .2s;
+  }
+  .nye-menu-btn:hover { opacity: 0.75; }
+  .nye-menu-btn:focus-visible { outline: 1px solid var(--bone); outline-offset: -6px; }
   .nye-home { color: var(--bone); display: inline-flex; padding: 6px; margin: -6px; border-radius: 8px; transition: opacity .2s; }
   .nye-home:hover { opacity: 0.75; }
   .nye-home:focus-visible { outline: 1px solid var(--bone); outline-offset: 2px; }

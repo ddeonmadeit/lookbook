@@ -6,6 +6,7 @@ import { useCartStore } from "@/stores/cartStore";
 import { supabase } from "@/integrations/supabase/client";
 import logoSrc from "@/assets/logo.gif";
 import { BottomFade } from "@/components/BottomFade";
+import { SiteMenu } from "@/components/SiteMenu";
 
 interface Address {
   line1: string | null;
@@ -80,10 +81,12 @@ const CheckoutSuccess = () => {
     })();
   }, [sessionId, clearCart]);
 
-  // A receipt, not a shop page: the wordmark is the whole header, so the page
-  // reads as ours without the storefront chrome competing with it.
+  // A receipt, not a shop page: the wordmark is the whole header (plus the site's
+  // menu button, as on every page), so the page reads as ours without the
+  // storefront chrome competing with it.
   const shell = (children: React.ReactNode, centred = true) => (
     <div className="h-full overflow-y-auto bg-background">
+      <SiteMenu />
       <div className="mx-auto max-w-md px-6 pt-12 pb-16">
         <Link to="/" className="block w-fit mx-auto" aria-label="Knots — back to store">
           <img src={logoSrc} alt="Knots" className="h-12 w-auto" />

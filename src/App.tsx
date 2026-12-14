@@ -11,6 +11,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useAdminThemeStore } from "@/stores/adminThemeStore";
 import Index from "./pages/Index";
 import ComingSoon from "./pages/ComingSoon";
+import { StoreOpenContext } from "@/lib/storeOpen";
 import loadingSpinner from "@/assets/loading-spinner.gif";
 
 // Route-level code splitting: shoppers landing on / (or the coming-soon gate)
@@ -75,7 +76,7 @@ const SiteGate = () => {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith("/admin");
   // The unlisted NYE ticket page is open to anyone with the link, gate or no
-  // gate. Nothing links to it, and it links nowhere but back to the countdown.
+  // gate. Nothing links to it (it has the site's menu, like every page).
   const isNye = /^\/nye\/?$/.test(location.pathname);
   // Knots 3rd Space (the week at 83 Oxford St) is public too, and searchable — and so is
   // /bleko, its short link straight to the BLEKO night's RSVP.
@@ -100,38 +101,48 @@ const SiteGate = () => {
     if (isAdminRoute) return applyAdminAppIdentity();
   }, [isAdminRoute]);
 
+  // Whether this visitor can get into the store (for the site's menu, which leaves out the
+  // store's pages while they'd only show the countdown).
+  const storeOpen = siteMode !== "coming_soon" || (checked && hasSession);
+
   if (isGated && !(checked && hasSession)) {
-    return <ComingSoon />;
+    return (
+      <StoreOpenContext.Provider value={storeOpen}>
+        <ComingSoon />
+      </StoreOpenContext.Provider>
+    );
   }
 
   return (
-    <Suspense
-      fallback={
-        isNye || isK3s ? <div className={`fixed inset-0 ${isK3s ? "bg-[#271c15]" : "bg-black"}`} /> : <RouteFallback />
-      }
-    >
-      <Routes>
-        <Route path="/" element={<Index />} />
-        <Route path="/about" element={<About />} />
-        <Route path="/contact" element={<Contact />} />
-        <Route path="/product/:handle" element={<ProductDetail />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/checkout/success" element={<CheckoutSuccess />} />
-        <Route path="/nye" element={<Nye />} />
-        <Route path="/knots-3rd-space" element={<Knots3rdSpace />} />
-        <Route path="/bleko" element={<Knots3rdSpace focus="bleko" />} />
-        <Route path="/admin/login" element={<AdminLogin />} />
-        <Route
-          path="/admin"
-          element={
-            <RequireAdmin>
-              <AdminDashboard />
-            </RequireAdmin>
-          }
-        />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </Suspense>
+    <StoreOpenContext.Provider value={storeOpen}>
+      <Suspense
+        fallback={
+          isNye || isK3s ? <div className={`fixed inset-0 ${isK3s ? "bg-[#271c15]" : "bg-black"}`} /> : <RouteFallback />
+        }
+      >
+        <Routes>
+          <Route path="/" element={<Index />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/product/:handle" element={<ProductDetail />} />
+          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/checkout/success" element={<CheckoutSuccess />} />
+          <Route path="/nye" element={<Nye />} />
+          <Route path="/knots-3rd-space" element={<Knots3rdSpace />} />
+          <Route path="/bleko" element={<Knots3rdSpace focus="bleko" />} />
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route
+            path="/admin"
+            element={
+              <RequireAdmin>
+                <AdminDashboard />
+              </RequireAdmin>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </StoreOpenContext.Provider>
   );
 };
 
