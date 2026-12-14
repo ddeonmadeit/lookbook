@@ -22,10 +22,8 @@ interface EventPage {
   description: string;
   /** The link-preview image, in public/<dir>/ — or from the site's root when it starts with "/". */
   image: string;
-  /** Kept out of search engines. */
+  /** Kept out of search engines. (Every page has the site's tab icon, favicon.ico, from index.html.) */
   noindex?: boolean;
-  /** Its own tab icon (an SVG under the site's base), replacing the site's. */
-  icon?: string;
   /**
    * The page's background, when it isn't black: also the browser bar's colour, and
    * painted before the app starts (only while #root is still empty, so it never
@@ -76,10 +74,6 @@ function eventPage(page: EventPage): Plugin {
         const paint = `html:has(#root:empty), html:has(#root:empty) body { background: ${page.background}; }`;
         html = html.replace("</head>", `  <style>${paint}</style>\n</head>`);
       }
-      if (page.icon) {
-        html = html.replace(/\s*<link rel="icon"[^>]*>/g, "");
-        html = html.replace("</head>", `  <link rel="icon" type="image/svg+xml" href="${BASE}${page.icon}" />\n</head>`);
-      }
       // One address for search engines to list.
       if (!page.noindex) html = html.replace("</head>", `  <link rel="canonical" href="${url}" />\n</head>`);
       this.emitFile({ type: "asset", fileName: `${page.dir}/index.html`, source: html });
@@ -87,7 +81,7 @@ function eventPage(page: EventPage): Plugin {
   };
 }
 
-/** The unlisted NYE ticket page. Its tab icon: the site's (the countdown's blue KNOTS mark), in the page's orange. */
+/** The unlisted NYE ticket page. */
 const nyePage = () =>
   eventPage({
     dir: "nye",
@@ -95,7 +89,6 @@ const nyePage = () =>
     description: "Rooftop party · 175 Cathedral St, Woolloomooloo · 31.12.2026, 6pm–1am.",
     image: "og.png",
     noindex: true,
-    icon: "nye/favicon.svg",
   });
 
 /** Knots 3rd Space: the week at 83 Oxford St. Public and searchable. */

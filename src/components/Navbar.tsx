@@ -91,6 +91,14 @@ export const Navbar = ({ sticky = true, glassEffect = true }: NavbarProps) => {
             >
               Store
             </Link>
+            {/* Knots 3rd Space, the week at 83 Oxford St (shows as "3RD SPACE"). */}
+            <Link
+              to="/knots-3rd-space"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-body font-medium tracking-[0.15em] uppercase text-muted-foreground hover:text-foreground transition-colors"
+            >
+              3rd Space
+            </Link>
             <Link
               to="/about"
               onClick={() => setMenuOpen(false)}

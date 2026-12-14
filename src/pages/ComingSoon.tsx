@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import bgMobile from "@/assets/coming-soon/bg-mobile.png";
 import bgDesktop from "@/assets/coming-soon/bg-desktop.png";
 import preloaderGif from "@/assets/coming-soon/preloader.gif";
-import faviconSvg from "@/assets/coming-soon/favicon.svg";
 import wcManoNegraFont from "@/assets/coming-soon/fonts/WCManoNegraBta.otf";
 import alteHaasBoldFont from "@/assets/coming-soon/fonts/AlteHaasGroteskBold.ttf";
 import alteHaasRegularFont from "@/assets/coming-soon/fonts/AlteHaasGroteskRegular.ttf";
@@ -279,21 +278,12 @@ const ComingSoon = () => {
   const titleRef = useRef<HTMLDivElement>(null);
   const countdownRef = useRef<HTMLDivElement>(null);
 
-  // Tab title/icon while this gate is shown.
+  // Tab title while this gate is shown. (Its tab icon is the site's, favicon.ico, like every page.)
   useEffect(() => {
     const prevTitle = document.title;
     document.title = "Knots Natural Streetwear";
-    let iconLink = document.querySelector<HTMLLinkElement>("link[rel='icon']");
-    const prevHref = iconLink?.getAttribute("href") ?? null;
-    if (!iconLink) {
-      iconLink = document.createElement("link");
-      iconLink.rel = "icon";
-      document.head.appendChild(iconLink);
-    }
-    iconLink.setAttribute("href", faviconSvg);
     return () => {
       document.title = prevTitle;
-      if (iconLink && prevHref !== null) iconLink.setAttribute("href", prevHref);
     };
   }, []);
 
