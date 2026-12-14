@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
@@ -18,6 +18,7 @@ import {
   type K3sEvent,
   type K3sRsvp,
   type ProductId,
+  type TicketId,
   dayLabel,
   maxPerOrder,
   priceOf,
@@ -107,6 +108,12 @@ function Paper() {
     </div>
   );
 }
+
+/** What the payment sheet says for each kind of ticket. */
+const SHEETS: Record<TicketId, { title: string; when: string }> = {
+  art: { title: "Art exhibition · Fri 18 Dec", when: "day and night" },
+  "bleko-tickets": { title: "BLEKO Takeover · Sat 19 Dec", when: "8pm–2am" },
+};
 
 /** The BLEKO night, as the RSVP sheet names it. */
 const BLEKO_NIGHT = "BLEKO Takeover · Sat 19 Dec";
@@ -224,7 +231,9 @@ function TicketStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean })
           <dd className="k3s-mono">{booking.ref}</dd>
         </div>
       </dl>
-      <p className="k3s-stub-note">Good for the day and the night. Show this screen or give your name at the door.</p>
+      <p className="k3s-stub-note">
+        {booking.product === "art" ? "Good for the day and the night. " : ""}Show this screen or give your name at the door.
+      </p>
     </div>
   );
 }
@@ -371,9 +380,10 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const [messages, setMessages] = useState<Messages>({});
   const [session, setSession] = useState<Session | null>(null);
   const [rsvpOpen, setRsvpOpen] = useState(false);
-  const [quantity, setQuantity] = useState(1);
-  // What's typed in the quantity box while it's being edited (it may be empty mid-edit).
-  const [qtyText, setQtyText] = useState<string | null>(null);
+  // How many tickets of each kind; and what's typed in a quantity box while it's being edited (it may be empty mid-edit).
+  const [quantities, setQuantities] = useState<Record<TicketId, number>>({ art: 1, "bleko-tickets": 1 });
+  const [qtyText, setQtyText] = useState<Partial<Record<TicketId, string | null>>>({});
+  const setQuantity = (id: TicketId, n: number) => setQuantities((q) => ({ ...q, [id]: n }));
   const [bookings, setBookings] = useState<K3sBooking[]>(() => savedBookings());
   const [rsvps, setRsvps] = useState<K3sRsvp[]>(() => savedRsvps());
   const [freshRef, setFreshRef] = useState<string | null>(null);
@@ -450,10 +460,16 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
     };
   }, [refresh]);
 
-  const limit = maxPerOrder(availability, "art");
+  const artLimit = maxPerOrder(availability, "art");
+  const blekoLimit = maxPerOrder(availability, "bleko-tickets");
+  const limitOf = (id: TicketId) => (id === "art" ? artLimit : blekoLimit);
   useEffect(() => {
-    if (quantity > limit) setQuantity(limit);
-  }, [limit, quantity]);
+    setQuantities((q) =>
+      q.art > artLimit || q["bleko-tickets"] > blekoLimit
+        ? { art: Math.min(q.art, artLimit), "bleko-tickets": Math.min(q["bleko-tickets"], blekoLimit) }
+        : q,
+    );
+  }, [artLimit, blekoLimit]);
 
   const confirm = useCallback(
     async (sessionId: string, product: ProductId | null) => {
@@ -467,7 +483,7 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
             setBookings(saveBooking(booking));
             setFreshRef(booking.ref);
             // Ready for someone else's: back to one ticket.
-            if (booking.product === "art") setQuantity(1);
+            if (booking.product !== "stall") setQuantities((q) => ({ ...q, [booking.product]: 1 }));
             say(booking.product, null);
             showStubs(booking.product);
             refresh();
@@ -495,7 +511,7 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
 
   const start = async (product: ProductId) => {
     if (saleState(availability, failed, product) !== "on-sale" || starting || confirming) return;
-    const qty = product === "stall" ? 1 : quantity;
+    const qty = product === "stall" ? 1 : quantities[product];
     setStarting(product);
     say(product, null);
     const { data, error } = await k3s<{ client_secret: string; publishable_key: string; session_id: string; quantity: number; total: number }>({
@@ -583,23 +599,30 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const stallState = saleState(availability, failed, "stall");
   const stallPrice = priceOf(availability, "stall");
   const listState = rsvpState(availability, failed, "bleko");
-  const artState = saleState(availability, failed, "art");
-  const artPrice = priceOf(availability, "art");
-  const tickets = bookings.filter((b) => b.product === "art");
   const stallBookings = bookings.filter((b) => b.product === "stall");
+  const ticketsFor = (id: TicketId) => bookings.filter((b) => b.product === id);
 
-  const ticketLabel =
-    artState === "sold-out"
+  const ticketLabel = (id: TicketId) => {
+    const state = saleState(availability, failed, id);
+    return state === "sold-out"
       ? "Sold out"
-      : artState === "closed"
+      : state === "closed"
         ? "Sales closed"
-        : artState === "unavailable"
+        : state === "unavailable"
           ? "On sale soon"
-          : confirming === "art"
+          : confirming === id
             ? "Confirming…"
-            : starting === "art"
+            : starting === id
               ? "Opening…"
-              : `${tickets.length ? "Buy more" : "Get tickets"} · ${dollars(artPrice * quantity)}`;
+              : `${ticketsFor(id).length ? "Buy more" : "Get tickets"} · ${dollars(priceOf(availability, id) * quantities[id])}`;
+  };
+
+  // The BLEKO night: free with an RSVP until the guest list closes (4pm on the day), then $15 tickets.
+  const listShut = listState === "full" || listState === "closed";
+  const blekoTixState = saleState(availability, failed, "bleko-tickets");
+  const blekoTicketsOut = blekoTixState === "on-sale" || blekoTixState === "sold-out" || blekoTixState === "closed";
+  // Tickets bought on this phone always show (at the door, even with no reception to ask the server).
+  const showBlekoTickets = blekoTicketsOut || ticketsFor("bleko-tickets").length > 0;
 
   const stallLabel =
     stallState === "sold-out"
@@ -614,20 +637,19 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
               ? "Opening…"
               : `Book a stall · ${dollars(stallPrice)}`;
 
-  const rsvpLabel =
-    listState === "full"
-      ? "Guest list full"
-      : listState === "closed"
-        ? "RSVPs closed"
-        : listState === "unavailable"
-          ? "RSVPs open soon"
-          : rsvps.length
-            ? "RSVP someone else"
-            : "RSVP";
+  const rsvpLabel = listShut
+    ? "Guest list full"
+    : listState === "unavailable"
+      ? "RSVPs open soon"
+      : rsvps.length
+        ? "RSVP someone else"
+        : "RSVP";
 
   const rsvpBlock = (
     <div className="k3s-rsvp" data-rsvp="bleko">
-      <p className="k3s-tag is-paid">Free with RSVP</p>
+      <p className="k3s-tag is-paid">
+        {listShut && blekoTicketsOut ? `${dollars(priceOf(availability, "bleko-tickets"))} entry` : "Free with RSVP"}
+      </p>
       {rsvps.length > 0 && (
         <div
           className="k3s-stubs"
@@ -651,6 +673,7 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       >
         {rsvpLabel}
       </button>
+      {listState === "open" && <p className="k3s-rsvp-note">RSVP by {K3S.blekoRsvpBy} to get in free.</p>}
       {messages.bleko && (
         <p className="k3s-message" role="status">
           {messages.bleko}
@@ -659,80 +682,88 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
     </div>
   );
 
-  const ticketsBlock = (
-    <div className="k3s-sale" data-product="art">
-      <p className="k3s-sale-text">One {dollars(artPrice)} ticket covers the day and the night, whichever you buy it for.</p>
-      {tickets.length > 0 && (
-        <div
-          className="k3s-stubs"
-          ref={(el) => {
-            stubRefs.current.art = el;
-          }}
-        >
-          {tickets.map((b) => (
-            <TicketStub key={b.ref} booking={b} fresh={b.ref === freshRef} />
-          ))}
-        </div>
-      )}
-      <div className="k3s-buy">
-        {/* Shown while the page asks what's on sale too (just not usable yet), so nothing jumps once it knows. */}
-        {(artState === "on-sale" || artState === "loading") && (
-          <div className="k3s-stepper" role="group" aria-label="Number of tickets">
-            <button
-              type="button"
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              disabled={artState !== "on-sale" || quantity <= 1}
-              aria-label="One fewer ticket"
-            >
-              −
-            </button>
-            <input
-              className="k3s-qty"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              aria-label="Number of tickets"
-              disabled={artState !== "on-sale"}
-              value={qtyText ?? String(quantity)}
-              onFocus={(e) => {
-                setQtyText(String(quantity));
-                e.currentTarget.select();
-              }}
-              onChange={(e) => {
-                const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
-                setQtyText(digits);
-                const n = Number(digits);
-                if (n >= 1) setQuantity(Math.min(limit, n));
-              }}
-              onBlur={() => setQtyText(null)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-            <button
-              type="button"
-              onClick={() => setQuantity((q) => Math.min(limit, q + 1))}
-              disabled={artState !== "on-sale" || quantity >= limit}
-              aria-label="One more ticket"
-            >
-              +
-            </button>
+  /** Tickets of one kind: what's been bought on this phone, how many, and the button. */
+  const ticketsBlock = (id: TicketId, intro?: ReactNode) => {
+    const state = saleState(availability, failed, id);
+    const mine = ticketsFor(id);
+    const quantity = quantities[id];
+    const limit = limitOf(id);
+    const typed = qtyText[id];
+    return (
+      <div className="k3s-sale" data-product={id}>
+        {intro}
+        {mine.length > 0 && (
+          <div
+            className="k3s-stubs"
+            ref={(el) => {
+              stubRefs.current[id] = el;
+            }}
+          >
+            {mine.map((b) => (
+              <TicketStub key={b.ref} booking={b} fresh={b.ref === freshRef} />
+            ))}
           </div>
         )}
-        <button
-          type="button"
-          className="k3s-btn is-primary"
-          onClick={() => start("art")}
-          disabled={artState !== "on-sale" || Boolean(starting || confirming)}
-        >
-          {ticketLabel}
-        </button>
+        <div className="k3s-buy">
+          {/* Shown while the page asks what's on sale too (just not usable yet), so nothing jumps once it knows. */}
+          {(state === "on-sale" || state === "loading") && (
+            <div className="k3s-stepper" role="group" aria-label="Number of tickets">
+              <button
+                type="button"
+                onClick={() => setQuantity(id, Math.max(1, quantity - 1))}
+                disabled={state !== "on-sale" || quantity <= 1}
+                aria-label="One fewer ticket"
+              >
+                −
+              </button>
+              <input
+                className="k3s-qty"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                aria-label="Number of tickets"
+                disabled={state !== "on-sale"}
+                value={typed ?? String(quantity)}
+                onFocus={(e) => {
+                  setQtyText((t) => ({ ...t, [id]: String(quantity) }));
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+                  setQtyText((t) => ({ ...t, [id]: digits }));
+                  const n = Number(digits);
+                  if (n >= 1) setQuantity(id, Math.min(limit, n));
+                }}
+                onBlur={() => setQtyText((t) => ({ ...t, [id]: null }))}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              />
+              <button
+                type="button"
+                onClick={() => setQuantity(id, Math.min(limit, quantity + 1))}
+                disabled={state !== "on-sale" || quantity >= limit}
+                aria-label="One more ticket"
+              >
+                +
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="k3s-btn is-primary"
+            onClick={() => start(id)}
+            disabled={state !== "on-sale" || Boolean(starting || confirming)}
+          >
+            {ticketLabel(id)}
+          </button>
+        </div>
+        {messages[id] && (
+          <p className="k3s-message" role="alert">
+            {messages[id]}
+          </p>
+        )}
       </div>
-      {messages.art && (
-        <p className="k3s-message" role="alert">
-          {messages.art}
-        </p>
-      )}
-    </div>
-  );
+    );
+  };
 
   const stallsBlock = (
     <div className="k3s-sellers" data-product="stall">
@@ -778,7 +809,11 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       <h4 className="k3s-event-title">{e.title}</h4>
       {e.blurb && <p className="k3s-event-blurb">{e.blurb}</p>}
       {e.entry === "rsvp" ? (
-        rsvpBlock
+        <>
+          {rsvpBlock}
+          {/* Once the guest list closes, the night's tickets. */}
+          {e.tickets && showBlekoTickets && ticketsBlock(e.tickets)}
+        </>
       ) : e.entry === "ticket" ? (
         <p className="k3s-tag is-paid">{dollars(priceOf(availability, day.tickets ?? "art"))} entry</p>
       ) : (
@@ -836,7 +871,13 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
                     <span className="k3s-date-dm">{date}</span>
                   </h2>
                   <h3 className="k3s-day-title">{day.title}</h3>
-                  {day.tickets && ticketsBlock}
+                  {day.tickets &&
+                    ticketsBlock(
+                      day.tickets,
+                      <p className="k3s-sale-text">
+                        One {dollars(priceOf(availability, day.tickets))} ticket covers the day and the night, whichever you buy it for.
+                      </p>,
+                    )}
                   {day.events.map((e) => eventRow(e, day))}
                 </div>
               </article>
@@ -873,14 +914,14 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
             <div className="k3s-sheet-head">
               <div>
                 <p className="k3s-sheet-title">
-                  {session ? (session.product === "stall" ? "Market stall · Sun 20 Dec" : "Art exhibition · Fri 18 Dec") : BLEKO_NIGHT}
+                  {session ? (session.product === "stall" ? "Market stall · Sun 20 Dec" : SHEETS[session.product].title) : BLEKO_NIGHT}
                 </p>
                 <p className="k3s-sheet-sub">
                   {session
                     ? session.product === "stall"
                       ? `${dollars(session.total)} AUD · add your brand below`
-                      : `${session.quantity} ${session.quantity === 1 ? "ticket" : "tickets"} · ${dollars(session.total)} AUD · day and night`
-                    : `${BLEKO_HOURS} · free with an RSVP, $15 at the door`}
+                      : `${session.quantity} ${session.quantity === 1 ? "ticket" : "tickets"} · ${dollars(session.total)} AUD · ${SHEETS[session.product].when}`
+                    : `${BLEKO_HOURS} · free with an RSVP by 4pm on the day`}
                 </p>
               </div>
               <button type="button" className="k3s-sheet-close" onClick={closeSheet} aria-label="Close">
@@ -1021,6 +1062,7 @@ const STYLE = `
   .k3s-btn:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
   .k3s-btn:disabled { background: transparent; color: var(--taupe); border-color: var(--line); cursor: default; }
   .k3s-message { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--bone); }
+  .k3s-rsvp-note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--taupe); }
 
   /* Tickets for the whole day, under its name: what one covers, how many, and the button */
   .k3s-sale { container-type: inline-size; }

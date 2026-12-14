@@ -214,16 +214,23 @@ NYE page, and has its own HTML (title, description, link preview
   200 in all (never shown), and sales close at 10pm on the 18th when the night
   ends. Stripe asks for a name and email; the buyer sees "You're in" with their
   ref, kept on their phone, to show at the door.
-- **The BLEKO Takeover night is free with an RSVP** ($15 tickets at the door
-  otherwise; those are sold on the night, not through the site). The RSVP button opens a
+- **The BLEKO Takeover night (Sat 19th) is free with an RSVP until 4pm that
+  day; after that it's $15 tickets.** The RSVP button opens a
   short form (name, phone number, Instagram optional); the `k3s-tickets`
   function checks it and adds the person to `event_rsvps` (one RSVP per number,
   tidied to +61… the same way as Contacts, so 0412 345 678 and +61 412 345 678
   are one person; doing it again updates their details and keeps their ref). There's no limit on the
-  list (there was one of 200 until 14 Dec); it closes at 2am on the 20th, or
+  list (there was one of 200 until 14 Dec); it closes at **4pm on the 19th**
+  (until then the card says "RSVP by 4pm on Sat 19 Dec to get in free."), or
   earlier by hand (`"bleko"` in controls.json), and the page never says how
   many are on it. The
   person sees "You're on the list" with their ref, kept on their phone.
+  From 4pm the button says **Guest list full**, the tag "$15 entry", and under
+  it **Get tickets · $15** opens Stripe's form, like the art exhibition's: no
+  limit, up to 10 in one go, on sale until 2am when the night ends (product
+  `bleko-tickets`; the function refuses them before 4pm). Buyers get their
+  tickets on the page, kept on their phone, to show at the door; anyone already
+  on the list still gets in free with their RSVP.
   (It was $10 tickets until 10 Dec; none were bought.) The direct link to share
   is **knotsss.com/bleko**: the same page, opened on the BLEKO card with its
   RSVP button on screen, and its own link preview ("BLEKO Takeover · RSVP");
@@ -243,11 +250,13 @@ NYE page, and has its own HTML (title, description, link preview
   is marked fulfilled, as for NYE — and **Download list** for a CSV); the BLEKO
   guest list (how many have RSVP'd, tap-to-call numbers, search by name or number,
   check-in at the door, taking a name off, and **Download list** for a CSV of
-  everyone); and the booked brands (name, Instagram, contact, email, phone,
+  everyone); the BLEKO ticket holders from 4pm (the same as the art
+  exhibition's, with no cap, and their own CSV); and the booked brands (name, Instagram, contact, email, phone,
   money taken) with their own CSV. The RSVP list is its own table, only
   readable by dashboard users, and isn't added to Contacts.
 - **Switching things off by hand:** `public/knots-3rd-space/controls.json` —
   put `"art"` (stops ticket sales; they show as sold out), `"bleko"` (stops new
-  RSVPs; the list shows as full) and/or `"stall"` in `sold_out`, or set
+  RSVPs; the list shows as full), `"bleko-tickets"` (stops BLEKO ticket sales)
+  and/or `"stall"` in `sold_out`, or set
   `all_sold_out`, and push to the live branch. Like NYE's, these switches can
   only stop things.

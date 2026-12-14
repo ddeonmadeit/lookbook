@@ -1,5 +1,5 @@
 {
-  "about": "Knots 3rd Space switches. Put \"art\" (art exhibition tickets), \"bleko\" (the BLEKO Takeover RSVP list) and/or \"stall\" (Local Brands Market stalls) in sold_out to stop ticket sales, new RSVPs or stall bookings, or set all_sold_out to true for all three. These only stop things; prices, sizes and closing times live in supabase/functions/k3s-tickets.",
+  "about": "Knots 3rd Space switches. Put \"art\" (art exhibition tickets), \"bleko\" (the BLEKO Takeover RSVP list), \"bleko-tickets\" (BLEKO tickets, on sale from 4pm on the 19th when the list closes) and/or \"stall\" (Local Brands Market stalls) in sold_out to stop ticket sales, new RSVPs or stall bookings, or set all_sold_out to true for all four. These only stop things; prices, sizes and closing times live in supabase/functions/k3s-tickets.",
   "sold_out": [],
   "all_sold_out": false
 }

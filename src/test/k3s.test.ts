@@ -19,7 +19,11 @@ import {
 const av = (over: Partial<K3sAvailability> = {}): K3sAvailability => ({
   version: 3,
   currency: "AUD",
-  products: { art: { price: 10, status: "on-sale", max_per_order: 10 }, stall: { price: 75, status: "on-sale", max_per_order: 1 } },
+  products: {
+    art: { price: 10, status: "on-sale", max_per_order: 10 },
+    "bleko-tickets": { price: 15, status: "soon", max_per_order: 10 },
+    stall: { price: 75, status: "on-sale", max_per_order: 1 },
+  },
   rsvp: { bleko: { status: "open" } },
   ...over,
 });
@@ -75,6 +79,14 @@ describe("Knots 3rd Space", () => {
     expect(words.match(/ticket/gi)).toHaveLength(1);
   });
 
+  it("closes the BLEKO night's free RSVPs at 4pm on the day, then sells $15 tickets for it", () => {
+    const night = DAYS.find((d) => d.date === "2026-12-19")?.events.find((e) => e.slot === "night");
+    expect(night).toMatchObject({ entry: "rsvp", tickets: "bleko-tickets", blurb: "$15 tickets at the door." });
+    expect(PRICES["bleko-tickets"]).toBe(15);
+    expect(K3S.blekoRsvpBy).toBe("4pm on Sat 19 Dec");
+    expect(DAYS.flatMap((d) => d.events).filter((e) => e.tickets).map((e) => e.tickets)).toEqual(["bleko-tickets"]);
+  });
+
   it("takes brand stall bookings ($75) at the market only", () => {
     const withStalls = DAYS.flatMap((d) => d.events.filter((e) => e.stalls).map(() => d.date));
     expect(withStalls).toEqual(["2026-12-20"]);
@@ -106,6 +118,7 @@ describe("what's open", () => {
   it("follows the server", () => {
     expect(saleState(av(), false, "stall")).toBe("on-sale");
     expect(saleState(av(), false, "art")).toBe("on-sale");
+    expect(saleState(av(), false, "bleko-tickets")).toBe("soon");
     expect(saleState(av({ products: { art: { price: 10, status: "sold-out", max_per_order: 10 } } }), false, "art")).toBe("sold-out");
     expect(saleState(av({ products: { stall: { price: 75, status: "closed", max_per_order: 1 } } }), false, "stall")).toBe("closed");
     expect(rsvpState(av(), false, "bleko")).toBe("open");
@@ -127,6 +140,7 @@ describe("what's open", () => {
   it("lets one order have as many tickets as the server says (10 until it's heard from), and one stall", () => {
     expect(maxPerOrder(null, "art")).toBe(10);
     expect(maxPerOrder(null, "stall")).toBe(1);
+    expect(maxPerOrder(null, "bleko-tickets")).toBe(10);
     expect(maxPerOrder(av(), "art")).toBe(10);
     expect(maxPerOrder(av({ products: { art: { price: 10, status: "on-sale", max_per_order: 4 } } }), "art")).toBe(4);
     expect(maxPerOrder(av({ products: { art: { price: 10, status: "on-sale", max_per_order: 0 } } }), "art")).toBe(1);
@@ -155,10 +169,12 @@ describe("kept on this device", () => {
     expect(savedBookings()).toEqual(list);
   });
 
-  it("art exhibition tickets are kept alongside stalls", () => {
+  it("art exhibition and BLEKO tickets are kept alongside stalls", () => {
     saveBooking(stall);
-    const list = saveBooking(art);
+    saveBooking(art);
+    const list = saveBooking({ ...art, product: "bleko-tickets", ref: "KN-B", total: 30 });
     expect(list.map((b) => [b.product, b.ref])).toEqual([
+      ["bleko-tickets", "KN-B"],
       ["art", "KN-T"],
       ["stall", "KN-1"],
     ]);

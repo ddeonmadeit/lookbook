@@ -3,11 +3,12 @@
 //   • tickets for the Paint & Sip Art Exhibition (18 Dec): $10, and one ticket
 //     covers the day and the night,
 //   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for, and
-//   • the RSVP list for the BLEKO Takeover (night of 19 Dec): entry is free, people
-//     put their name and number down, and the dashboard keeps the list (table
-//     event_rsvps).
+//   • the BLEKO Takeover (night of 19 Dec): free for anyone who puts their name and
+//     number down by 4pm that day (the dashboard keeps the list, table
+//     event_rsvps); after that the page says the guest list is full, and sells
+//     $15 tickets until the night ends.
 // Everything else that week is free and open, so there's nothing to sell for it.
-// (The BLEKO night was sold as $10 tickets until it went free; none were bought.)
+// (The BLEKO night was sold as $10 tickets until it went free on 10 Dec; none were bought.)
 //
 // Self-contained (no ../_shared imports), like nye-tickets, so it can be pasted
 // straight into the Supabase dashboard's function editor as well as deployed.
@@ -46,12 +47,34 @@ const PRODUCTS = {
     capacity: 200,
     /** Up to 10 at once, for a group. */
     maxPerOrder: 10,
+    salesStart: null,
+    onSaleFrom: null,
     /** Sales close when the night ends (day 12pm–6pm, night 6pm–10pm). */
     salesEnd: "2026-12-18T22:00:00+11:00",
     /** Card statements read "KNOTS* ART EXHIBITION". */
     descriptor: "ART EXHIBITION",
     /** The order's note, and (with how many) the payment's description. */
     label: "Art exhibition ticket",
+    stall: false,
+  },
+  "bleko-tickets": {
+    id: "bleko-tickets",
+    event: "k3s-2026-bleko-tickets",
+    /** On Stripe's form and the buyer's receipt. */
+    item: "BLEKO Takeover — entry",
+    details: `${VENUE} · Sat 19 Dec 2026, 8pm–2am`,
+    price: 15,
+    /** No limit. */
+    capacity: null,
+    /** Up to 10 at once, for a group. */
+    maxPerOrder: 10,
+    /** On sale once the free RSVPs close (4pm on the day), until the night ends. */
+    salesStart: "2026-12-19T16:00:00+11:00",
+    onSaleFrom: "4pm on Sat 19 Dec",
+    salesEnd: "2026-12-20T02:00:00+11:00",
+    /** Card statements read "KNOTS* BLEKO TAKEOVER". */
+    descriptor: "BLEKO TAKEOVER",
+    label: "BLEKO Takeover ticket",
     stall: false,
   },
   stall: {
@@ -64,6 +87,8 @@ const PRODUCTS = {
     capacity: 10,
     /** One stall per booking: a brand wanting two books twice. */
     maxPerOrder: 1,
+    salesStart: null,
+    onSaleFrom: null,
     /** Bookings close the midnight before the market. */
     salesEnd: "2026-12-20T00:00:00+11:00",
     /** Card statements read "KNOTS* POPUP STALL". */
@@ -84,8 +109,8 @@ const RSVPS = {
     event: "k3s-2026-bleko",
     /** Where the list stops, or null for no limit: none since 14 Dec (it was 200). It can still be closed by hand. */
     capacity: null as number | null,
-    /** RSVPs close when the night ends (8pm–2am). */
-    closes: "2026-12-20T02:00:00+11:00",
+    /** RSVPs close at 4pm on the day: then the guest list shows as full, and BLEKO tickets go on sale. */
+    closes: "2026-12-19T16:00:00+11:00",
   },
 } as const;
 type RsvpId = keyof typeof RSVPS;
@@ -94,9 +119,9 @@ const rsvpOf = (id: unknown): Rsvp | null => (typeof id === "string" && id in RS
 
 /**
  * Lets the page and dashboard tell this version from later ones. 2: BLEKO went from tickets to
- * RSVPs. 3: tickets for the art exhibition.
+ * RSVPs. 3: tickets for the art exhibition. 4: BLEKO RSVPs close at 4pm on the day, then $15 tickets.
  */
-const VERSION = 3;
+const VERSION = 4;
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/knots-3rd-space/controls.json";
@@ -399,13 +424,15 @@ async function addRsvp(db: SupabaseClient, r: Rsvp, person: { name: string; phon
   return { status: "confirmed", row: mine } as const;
 }
 
-type Status = "on-sale" | "sold-out" | "closed";
+/** "soon": not on sale yet (BLEKO tickets, before the guest list closes). */
+type Status = "on-sale" | "sold-out" | "closed" | "soon";
 
 /** Whether something can be bought right now. Never how many are left. */
 function statusOf(p: Product, live: Order[], off: Set<string>, now: number): Status {
   if (now >= Date.parse(p.salesEnd)) return "closed";
+  if (p.salesStart && now < Date.parse(p.salesStart)) return "soon";
   // An unsettled hold still counts: better a place waits than gets sold twice.
-  if (off.has(p.id) || quantityOf(live) >= p.capacity) return "sold-out";
+  if (off.has(p.id) || (p.capacity !== null && quantityOf(live) >= p.capacity)) return "sold-out";
   return "on-sale";
 }
 
@@ -421,7 +448,7 @@ async function hold(db: SupabaseClient, stripe: Stripe, p: Product, quantity: nu
     const before = await ordersFor(db, p);
     await settleStaleHolds(db, stripe, p, before, now);
     const used = quantityOf(before.filter((o) => o.status !== "cancelled"));
-    const left = off.has(p.id) ? 0 : Math.max(0, p.capacity - used);
+    const left = off.has(p.id) ? 0 : p.capacity === null ? Number.POSITIVE_INFINITY : Math.max(0, p.capacity - used);
     if (quantity > left) {
       // Never say how many are left.
       return { error: left === 0 ? (p.stall ? "All the stalls are booked." : "Sold out.") : `There aren't that many ${noun} left — try fewer.` } as const;
@@ -463,7 +490,7 @@ async function hold(db: SupabaseClient, stripe: Stripe, p: Product, quantity: nu
       const at = Date.parse(o.created_at);
       return o.status === "pending" && (at < mine.at || (at === mine.at && o.id < mine.id));
     });
-    if (quantityOf(ahead) + quantity <= p.capacity) return { order: order as { id: string }, total } as const;
+    if (p.capacity === null || quantityOf(ahead) + quantity <= p.capacity) return { order: order as { id: string }, total } as const;
     await db.from("orders").update({ status: "cancelled" }).eq("id", order.id);
   }
   return { error: `${p.stall ? "Stalls" : "Tickets"} are going fast — please try again.` } as const;
@@ -517,7 +544,8 @@ Deno.serve(async (req) => {
     if (body.action === "rsvp") {
       const r = rsvpOf(body.event);
       if (!r) return json({ error: "Choose an event." }, 400);
-      if (now >= Date.parse(r.closes)) return json({ error: "RSVPs have closed." }, 410);
+      // After 4pm on the day the page shows the guest list as full, and sells tickets.
+      if (now >= Date.parse(r.closes)) return json({ error: "The guest list is full." }, 410);
       const name = personName(body.name);
       if (!name) return json({ error: "Add your name." }, 400);
       const phone = phoneNumber(body.phone);
@@ -534,12 +562,15 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "checkout") {
-      // A page from before the BLEKO night went free.
-      if (body.product === "bleko") return json({ error: "Entry to the BLEKO Takeover is free now — RSVP on the page." }, 410);
+      // A page from before the BLEKO night went free (its tickets are "bleko-tickets" now).
+      if (body.product === "bleko") return json({ error: "This page is out of date — reload it to RSVP or get tickets." }, 410);
       const p = productOf(body.product);
       if (!p) return json({ error: "Choose tickets or a stall." }, 400);
       if (now >= Date.parse(p.salesEnd)) {
         return json({ error: p.stall ? "Stall bookings have closed." : "Ticket sales have closed." }, 410);
+      }
+      if (p.salesStart && now < Date.parse(p.salesStart)) {
+        return json({ error: `Tickets go on sale at ${p.onSaleFrom}.` }, 409);
       }
       const quantity = Math.floor(Number(body.quantity ?? 1));
       if (!Number.isFinite(quantity) || quantity < 1 || quantity > p.maxPerOrder) {
