@@ -58,6 +58,11 @@ export interface K3sDay {
   title: string;
   /** Tickets sold on the page, good for the whole day (day and night): which ones. */
   tickets?: TicketId;
+  /**
+   * Its place on the page, for links straight to it: knotsss.com/knots-3rd-space#bleko (and the
+   * short knotsss.com/bleko, its own route) open the page on this day's card.
+   */
+  anchor?: string;
   /** The flyer's image (an import from src/assets/k3s), or null: the card shows without one. */
   flyer: string | null;
   events: K3sEvent[];
@@ -77,6 +82,7 @@ export const DAYS: K3sDay[] = [
   {
     date: "2026-12-19",
     title: "BLEKO Takeover",
+    anchor: "bleko",
     flyer: null,
     events: [
       { slot: "day", time: "12pm–8pm", title: "Art · clothing · open DJ", entry: "free" },

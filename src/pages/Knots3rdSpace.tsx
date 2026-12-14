@@ -360,8 +360,10 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
  * exhibition (one covers the day and the night) and brand stalls at the market
  * are paid for right here, in Stripe's form; the BLEKO night is free with an
  * RSVP; everything else is free and open.
+ *
+ * `focus` (knotsss.com/bleko), or #bleko in the address, opens it on that day's card.
  */
-const Knots3rdSpace = () => {
+const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const [availability, setAvailability] = useState<K3sAvailability | null>(null);
   const [failed, setFailed] = useState(false);
   const [starting, setStarting] = useState<ProductId | null>(null);
@@ -375,6 +377,8 @@ const Knots3rdSpace = () => {
   const [bookings, setBookings] = useState<K3sBooking[]>(() => savedBookings());
   const [rsvps, setRsvps] = useState<K3sRsvp[]>(() => savedRsvps());
   const [freshRef, setFreshRef] = useState<string | null>(null);
+  // The day a link pointed at, lit up for a moment once it's in view.
+  const [lit, setLit] = useState<string | null>(null);
   const stubRefs = useRef<Partial<Record<keyof Messages, HTMLDivElement | null>>>({});
 
   const say = (key: keyof Messages, message: string | null) => setMessages((m) => ({ ...m, [key]: message }));
@@ -385,7 +389,10 @@ const Knots3rdSpace = () => {
   // itself, which is smoother on phones (the rest of the site scrolls inside a fixed box).
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = `${K3S.name} — ${K3S.venue} · ${K3S.datesShort}`;
+    const day = DAYS.find((d) => d.anchor && d.anchor === focus);
+    document.title = day
+      ? `${day.title}${day.events.some((e) => e.entry === "rsvp") ? " · RSVP" : ""} — ${K3S.name}`
+      : `${K3S.name} — ${K3S.venue} · ${K3S.datesShort}`;
     const theme = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const prevTheme = theme?.content;
     if (theme) theme.content = BROWN;
@@ -397,7 +404,29 @@ const Knots3rdSpace = () => {
       if (theme) theme.content = prevTheme && prevTheme !== BROWN ? prevTheme : "#0f0e0d";
       document.documentElement.classList.remove("k3s-doc", "k3s-locked");
     };
-  }, []);
+  }, [focus]);
+
+  // A link straight to a day (knotsss.com/bleko, or #bleko): bring its card into view and light it up.
+  useEffect(() => {
+    const anchor = focus ?? decodeURIComponent(window.location.hash.slice(1));
+    if (!anchor || !DAYS.some((d) => d.anchor === anchor)) return;
+    let stopped = false;
+    const timers: number[] = [];
+    const go = () => {
+      const card = document.getElementById(anchor);
+      if (stopped || !card) return;
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      card.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      setLit(anchor);
+      timers.push(window.setTimeout(() => !stopped && setLit(null), 2400));
+    };
+    // Once the fonts are in, so the card is where it'll stay.
+    timers.push(window.setTimeout(() => (document.fonts?.ready ?? Promise.resolve()).then(go), 50));
+    return () => {
+      stopped = true;
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [focus]);
 
   const refresh = useCallback(async () => {
     const { data, error } = await k3s<K3sAvailability>({ action: "availability" });
@@ -795,7 +824,8 @@ const Knots3rdSpace = () => {
             return (
               <article
                 key={day.date}
-                className="k3s-day k3s-rise"
+                id={day.anchor}
+                className={`k3s-day k3s-rise${day.anchor && lit === day.anchor ? " is-lit" : ""}`}
                 style={{ "--i": i + 2 } as CSSProperties}
                 aria-label={`${weekday} ${date}: ${day.title}`}
               >
@@ -947,7 +977,10 @@ const STYLE = `
   .k3s-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
   @media (min-width: 720px) { .k3s-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (min-width: 1060px) { .k3s-days { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .k3s-day { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+  .k3s-day { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); scroll-margin-top: 16px;
+    transition: border-color 1.2s ease, box-shadow 1.2s ease; }
+  /* Arrived by a link straight to this day (knotsss.com/bleko): it glows, then settles. */
+  .k3s-day.is-lit { border-color: rgba(239,232,220,0.8); box-shadow: 0 0 0 1px rgba(239,232,220,0.8), 0 18px 48px -18px rgba(239,232,220,0.35); transition-duration: .4s; }
   .k3s-flyer { position: relative; aspect-ratio: 4 / 5; background: #000; border-bottom: 1px solid var(--line); overflow: hidden; }
   .k3s-flyer-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; -webkit-touch-callout: none; user-select: none; }
   .k3s-day-body { padding: 16px 18px 18px; }

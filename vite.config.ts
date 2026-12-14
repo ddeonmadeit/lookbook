@@ -20,7 +20,7 @@ interface EventPage {
   dir: string;
   title: string;
   description: string;
-  /** The link-preview image, in public/<dir>/. */
+  /** The link-preview image, in public/<dir>/ — or from the site's root when it starts with "/". */
   image: string;
   /** Kept out of search engines. */
   noindex?: boolean;
@@ -42,7 +42,7 @@ interface EventPage {
 function eventPage(page: EventPage): Plugin {
   const site = "https://knotsss.com";
   const url = `${site}/${page.dir}`;
-  const image = `${site}/${page.dir}/${page.image}`;
+  const image = page.image.startsWith("/") ? `${site}${page.image}` : `${site}/${page.dir}/${page.image}`;
   const meta = (attr: "name" | "property", key: string, value: string) =>
     (html: string) => {
       const tag = `<meta ${attr}="${key}" content="${value}">`;
@@ -109,6 +109,19 @@ const k3sPage = () =>
     background: "#271c15",
   });
 
+/**
+ * knotsss.com/bleko: the short link straight to the BLEKO Takeover's RSVP. The same page as
+ * Knots 3rd Space (scrolled to that night), with its own preview for when it's shared.
+ */
+const blekoPage = () =>
+  eventPage({
+    dir: "bleko",
+    title: "BLEKO Takeover · RSVP — Knots 3rd Space",
+    description: "Sat 19 Dec, 8pm–2am at 83 Oxford St, Sydney: DJs, performances and drinks. Free with an RSVP, $15 at the door.",
+    image: "/knots-3rd-space/og.png",
+    background: "#271c15",
+  });
+
 export default defineConfig(({ mode }) => ({
   base: BASE,
   build: {
@@ -134,6 +147,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     nyePage(),
     k3sPage(),
+    blekoPage(),
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",
