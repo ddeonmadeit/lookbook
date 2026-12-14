@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { SiteMenu } from "@/components/SiteMenu";
 
 import bgMobile from "@/assets/coming-soon/bg-mobile.png";
 import bgDesktop from "@/assets/coming-soon/bg-desktop.png";
@@ -253,6 +254,15 @@ const STYLE = `
     from { opacity: 0; translate: 0 20px; }
     to   { opacity: 1; translate: 0 0px; }
   }
+  /* The site's menu button, top left as in the store. */
+  .aw26-menu-btn {
+    position: fixed; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); z-index: 2;
+    margin-left: 20px; width: 32px; height: 56px; display: flex; align-items: center; justify-content: center;
+    padding: 0; border: 0; background: none; color: #fff; cursor: pointer; transition: color .2s;
+  }
+  .aw26-menu-btn:hover { color: rgba(255, 255, 255, 0.7); }
+  .aw26-menu-btn:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+
   .aw26-fu { opacity: 0; animation: aw26FadeUp 0.6s ease forwards; }
   .aw26-fu-1 { animation-delay: 0.05s; }
   .aw26-fu-2 { animation-delay: 0.15s; }
@@ -400,6 +410,8 @@ const ComingSoon = () => {
     <div className="aw26-page">
       <style>{STYLE}</style>
       <div className="aw26-bg" />
+      {/* The site's menu, as on every page (while the store's closed: the countdown and 3rd Space). */}
+      <SiteMenu className="aw26-menu-btn aw26-fu aw26-fu-1" current="store" />
       <div className={`aw26-preloader${preloaderDone ? " fade-out" : ""}`} style={preloaderDone ? { display: "none" } : undefined}>
         <img src={preloaderGif} alt="" />
       </div>
