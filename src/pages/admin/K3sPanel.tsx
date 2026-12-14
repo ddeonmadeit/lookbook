@@ -15,14 +15,48 @@ const BLEKO_LINK = "https://knotsss.com/bleko";
  * them; the page never sees a count.
  */
 const STALLS = 10;
-const TICKETS = 200;
-const ART_EVENT = "k3s-2026-art";
 const BLEKO = "k3s-2026-bleko";
 const STALL_EVENT = "k3s-2026-stall";
 // How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
-type List = "art" | "bleko" | "stall";
+/** What's sold as tickets: the art exhibition, and the BLEKO night once its guest list closes. */
+type TicketKind = "art" | "bleko-tickets";
+const TICKET_KINDS: TicketKind[] = ["art", "bleko-tickets"];
+const TICKET_SALES: Record<
+  TicketKind,
+  { event: string; title: string; when: string; size: number | null; file: string; download: string; off: string }
+> = {
+  art: {
+    event: "k3s-2026-art",
+    title: "Paint & Sip Art Exhibition · tickets",
+    when: "Fri 18 Dec, 12pm–10pm · $10, one ticket for the day and the night",
+    size: 200,
+    file: "knots-3rd-space-art-exhibition-tickets.csv",
+    download: "Download the art exhibition ticket list",
+    off: "art exhibition ticket sales",
+  },
+  "bleko-tickets": {
+    event: "k3s-2026-bleko-tickets",
+    title: "BLEKO Takeover · tickets",
+    when: "Sat 19 Dec · $15, on sale 4pm–2am",
+    size: null,
+    file: "knots-3rd-space-bleko-tickets.csv",
+    download: "Download the BLEKO ticket list",
+    off: "BLEKO ticket sales",
+  },
+};
+const noTickets = (): Record<TicketKind, Order[]> => ({ art: [], "bleko-tickets": [] });
+
+type List = TicketKind | "bleko" | "stall";
+/** The switches in public/knots-3rd-space/controls.json, in the order they're listed. */
+const SWITCHES = ["art", "bleko", "bleko-tickets", "stall"];
+const SWITCH_NAMES: Record<string, string> = {
+  art: TICKET_SALES.art.off,
+  bleko: "new BLEKO RSVPs",
+  "bleko-tickets": TICKET_SALES["bleko-tickets"].off,
+  stall: "stall bookings",
+};
 
 interface Rsvp {
   id: string;
@@ -109,7 +143,8 @@ const igLink = (handle: string) => (
 
 /**
  * Knots 3rd Space (83 Oxford St, 18–24 Dec): who's bought tickets for the
- * art exhibition and the RSVP list for the BLEKO Takeover (free entry), each
+ * art exhibition, the RSVP list for the BLEKO Takeover (free until the list
+ * closes at 4pm on the day) and who's bought a BLEKO ticket after that, each
  * with check-in at the door and a download, and the brands who've booked a
  * stall at the Local Brands Market.
  */
@@ -117,8 +152,8 @@ const K3sPanel = () => {
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
   const [stalls, setStalls] = useState<Order[]>([]);
   const [heldStalls, setHeldStalls] = useState(0);
-  const [tickets, setTickets] = useState<Order[]>([]);
-  const [heldTickets, setHeldTickets] = useState(0);
+  const [tickets, setTickets] = useState(noTickets);
+  const [heldTickets, setHeldTickets] = useState<Record<TicketKind, number>>({ art: 0, "bleko-tickets": 0 });
   const [open, setOpen] = useState<List | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -133,10 +168,10 @@ const K3sPanel = () => {
         .contains("items", JSON.stringify([{ kind: "ticket", event }]))
         .in("status", ["paid", "fulfilled", "refunded", "pending"])
         .order("created_at", { ascending: false });
-    const [list, stallRows, ticketRows] = await Promise.all([
+    const [list, stallRows, ...ticketRows] = await Promise.all([
       supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
       ordersFor(STALL_EVENT),
-      ordersFor(ART_EVENT),
+      ...TICKET_KINDS.map((kind) => ordersFor(TICKET_SALES[kind].event)),
     ]);
     if (!list.error) setRsvps((list.data as Rsvp[]) ?? []);
     const since = Date.now() - HOLD_MS;
@@ -148,11 +183,12 @@ const K3sPanel = () => {
       setHeldStalls(heldNow(rows));
       setStalls(rows.filter((o) => o.status !== "pending"));
     }
-    if (!ticketRows.error) {
-      const rows = (ticketRows.data as unknown as Order[]) ?? [];
-      setHeldTickets(heldNow(rows));
-      setTickets(rows.filter((o) => o.status !== "pending"));
-    }
+    TICKET_KINDS.forEach((kind, i) => {
+      if (ticketRows[i].error) return;
+      const rows = (ticketRows[i].data as unknown as Order[]) ?? [];
+      setHeldTickets((all) => ({ ...all, [kind]: heldNow(rows) }));
+      setTickets((all) => ({ ...all, [kind]: rows.filter((o) => o.status !== "pending") }));
+    });
   }, []);
 
   useEffect(() => {
@@ -162,8 +198,8 @@ const K3sPanel = () => {
     supabase.functions
       .invoke("k3s-tickets", { body: { action: "availability" } })
       .then(({ data, error }) => {
-        const d = data as { rsvp?: unknown; products?: { art?: unknown } } | null;
-        setReachable(!error && Boolean(d?.rsvp) && Boolean(d?.products?.art));
+        const d = data as { rsvp?: unknown; products?: Partial<Record<TicketKind, unknown>> } | null;
+        setReachable(!error && Boolean(d?.rsvp) && TICKET_KINDS.every((kind) => Boolean(d?.products?.[kind])));
       })
       .catch(() => setReachable(false));
     // The owner's switches (public/knots-3rd-space/controls.json, published with the site).
@@ -171,7 +207,7 @@ const K3sPanel = () => {
       .then((r) => (r.ok ? r.json() : null))
       .then((c: { sold_out?: string[]; all_sold_out?: boolean } | null) => {
         if (!c) return setSwitchedOff([]);
-        setSwitchedOff(c.all_sold_out ? ["art", "bleko", "stall"] : (c.sold_out ?? []).filter((id) => id === "art" || id === "bleko" || id === "stall"));
+        setSwitchedOff(c.all_sold_out ? SWITCHES : SWITCHES.filter((id) => (c.sold_out ?? []).includes(id)));
       })
       .catch(() => setSwitchedOff(null));
     return () => clearInterval(id);
@@ -181,16 +217,24 @@ const K3sPanel = () => {
   const stallCount = validStalls.reduce((n, o) => n + ticketCount(o), 0);
   const stallTaken = validStalls.reduce((n, o) => n + (Number(o.total) || 0), 0);
   const inside = rsvps.filter((r) => r.checked_in_at).length;
-  const validTickets = tickets.filter((o) => o.status !== "refunded");
-  const ticketsSold = validTickets.reduce((n, o) => n + ticketCount(o), 0);
-  const ticketsTaken = validTickets.reduce((n, o) => n + (Number(o.total) || 0), 0);
-  const ticketsIn = validTickets.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0);
+  const sales = (kind: TicketKind) => {
+    const valid = tickets[kind].filter((o) => o.status !== "refunded");
+    return {
+      valid,
+      sold: valid.reduce((n, o) => n + ticketCount(o), 0),
+      taken: valid.reduce((n, o) => n + (Number(o.total) || 0), 0),
+      in: valid.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0),
+    };
+  };
 
+  // Only one list is open at a time, so the search is that list's.
+  const openKind = TICKET_KINDS.find((kind) => kind === open) ?? null;
   const shownTickets = useMemo(() => {
+    if (!openKind) return [];
     const q = search.trim().toLowerCase();
-    const list = [...tickets].sort((a, b) => a.customer_name.localeCompare(b.customer_name));
+    const list = [...tickets[openKind]].sort((a, b) => a.customer_name.localeCompare(b.customer_name));
     return q ? list.filter((o) => [o.customer_name, o.customer_email, ticketRef(o.id)].some((v) => v?.toLowerCase().includes(q))) : list;
-  }, [tickets, search]);
+  }, [tickets, openKind, search]);
 
   const shownRsvps = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -211,14 +255,16 @@ const K3sPanel = () => {
   }, [stalls, search]);
 
   /** At the door: in (the order's marked fulfilled, as for NYE), or tap again to undo. */
-  const toggleTicket = async (o: Order) => {
+  const toggleTicket = async (kind: TicketKind, o: Order) => {
     const next = o.status === "fulfilled" ? "paid" : "fulfilled";
+    const mark = (status: string) =>
+      setTickets((all) => ({ ...all, [kind]: all[kind].map((x) => (x.id === o.id ? { ...x, status } : x)) }));
     setBusy(o.id);
-    setTickets((all) => all.map((x) => (x.id === o.id ? { ...x, status: next } : x)));
+    mark(next);
     const { error } = await supabase.from("orders").update({ status: next }).eq("id", o.id);
     setBusy(null);
     if (error) {
-      setTickets((all) => all.map((x) => (x.id === o.id ? { ...x, status: o.status } : x)));
+      mark(o.status);
       toast.error("Couldn't update", { description: error.message });
     }
   };
@@ -246,11 +292,11 @@ const K3sPanel = () => {
   };
 
   /** Everyone with a ticket, A–Z, whatever's typed in the search. */
-  const exportTickets = () =>
+  const exportTickets = (kind: TicketKind) =>
     downloadCsv(
-      "knots-3rd-space-art-exhibition-tickets.csv",
+      TICKET_SALES[kind].file,
       ["name", "email", "tickets", "ref", "status", "paid"],
-      [...tickets]
+      [...tickets[kind]]
         .sort((a, b) => a.customer_name.localeCompare(b.customer_name))
         .map((o) => [o.customer_name, o.customer_email, ticketCount(o), ticketRef(o.id), o.status === "fulfilled" ? "checked in" : o.status, Number(o.total).toFixed(2)]),
     );
@@ -322,11 +368,11 @@ const K3sPanel = () => {
   );
   const empty = (text: string) => <p className="font-body text-[12px] text-muted-foreground py-4 text-center">{text}</p>;
 
-  const ticketList = (
+  const ticketList = (kind: TicketKind) => (
     <div className="space-y-2">
       {searchBox("Search name, email, ref…")}
       {shownTickets.length === 0 ? (
-        empty(tickets.length === 0 ? "No tickets sold yet." : "Nobody matches that search.")
+        empty(tickets[kind].length === 0 ? "No tickets sold yet." : "Nobody matches that search.")
       ) : (
         <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
           {shownTickets.map((o) => {
@@ -350,7 +396,7 @@ const K3sPanel = () => {
                   <Button
                     size="sm"
                     variant={inDoor ? "default" : "outline"}
-                    onClick={() => toggleTicket(o)}
+                    onClick={() => toggleTicket(kind, o)}
                     disabled={busy === o.id}
                     className="h-9 max-sm:h-10 flex-shrink-0"
                     aria-pressed={inDoor}
@@ -366,6 +412,56 @@ const K3sPanel = () => {
       )}
     </div>
   );
+
+  /** Sales so far, a bar where there's a cap, and the list of who's bought, with check-in. */
+  const ticketSection = (kind: TicketKind, top: string) => {
+    const t = TICKET_SALES[kind];
+    const s = sales(kind);
+    const held = heldTickets[kind] > 0 ? `${heldTickets[kind]} held by people paying right now.` : undefined;
+    return (
+      <>
+        <div className={`flex items-start justify-between gap-3 ${top}`}>
+          <div className="min-w-0">
+            <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+              <Ticket className="w-3.5 h-3.5 flex-shrink-0" /> {t.title}
+            </p>
+            <p className="font-body text-[11px] text-muted-foreground mt-0.5">{t.when}</p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => exportTickets(kind)}
+            disabled={tickets[kind].length === 0}
+            className="h-9 max-sm:h-10 flex-shrink-0"
+            aria-label={t.download}
+          >
+            <Download className="w-4 h-4 mr-1.5" />
+            Download list
+          </Button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {stat(
+            "Sold",
+            t.size === null ? (
+              s.sold
+            ) : (
+              <>
+                {s.sold}
+                <span className="text-muted-foreground text-[12px]"> / {t.size}</span>
+              </>
+            ),
+          )}
+          {stat("Taken", money(s.taken))}
+          {stat("Checked in", s.in)}
+        </div>
+        {t.size !== null
+          ? bar("Tickets", s.sold, t.size, "sold out", Boolean(switchedOff?.includes(kind)), held)
+          : held && <p className="font-body text-[11px] text-muted-foreground">{held}</p>}
+        {listToggle(kind, `Ticket holders (${s.valid.length})`)}
+        {open === kind && ticketList(kind)}
+      </>
+    );
+  };
 
   const guestList = (
     <div className="space-y-2">
@@ -508,52 +604,14 @@ const K3sPanel = () => {
         </p>
       )}
 
-      <div className="flex items-start justify-between gap-3 pt-1">
-        <div className="min-w-0">
-          <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
-            <Ticket className="w-3.5 h-3.5 flex-shrink-0" /> Paint &amp; Sip Art Exhibition · tickets
-          </p>
-          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Fri 18 Dec, 12pm–10pm · $10, one ticket for the day and the night</p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={exportTickets}
-          disabled={tickets.length === 0}
-          className="h-9 max-sm:h-10 flex-shrink-0"
-          aria-label="Download the art exhibition ticket list"
-        >
-          <Download className="w-4 h-4 mr-1.5" />
-          Download list
-        </Button>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {stat("Sold", (
-          <>
-            {ticketsSold}
-            <span className="text-muted-foreground text-[12px]"> / {TICKETS}</span>
-          </>
-        ))}
-        {stat("Taken", money(ticketsTaken))}
-        {stat("Checked in", ticketsIn)}
-      </div>
-      {bar(
-        "Tickets",
-        ticketsSold,
-        TICKETS,
-        "sold out",
-        Boolean(switchedOff?.includes("art")),
-        heldTickets > 0 ? `${heldTickets} held by people paying right now.` : undefined,
-      )}
-      {listToggle("art", `Ticket holders (${validTickets.length})`)}
-      {open === "art" && ticketList}
+      {ticketSection("art", "pt-1")}
 
       <div className="flex items-start justify-between gap-3 pt-2 border-t border-border">
         <div className="min-w-0">
           <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
             <ListChecks className="w-3.5 h-3.5 flex-shrink-0" /> BLEKO Takeover · RSVPs
           </p>
-          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Sat 19 Dec, 8pm–2am · free entry</p>
+          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Sat 19 Dec, 8pm–2am · free, RSVPs close at 4pm on the day</p>
           <button
             type="button"
             onClick={async () => {
@@ -578,6 +636,8 @@ const K3sPanel = () => {
       </div>
       {listToggle("bleko", `Guest list (${rsvps.length})`)}
       {open === "bleko" && guestList}
+
+      {ticketSection("bleko-tickets", "pt-2 border-t border-border")}
 
       <p className="font-body text-[12px] font-medium flex items-center gap-1.5 pt-2 border-t border-border">
         <Store className="w-3.5 h-3.5" /> Local Brands Market stalls · Sun 20 Dec
@@ -605,9 +665,7 @@ const K3sPanel = () => {
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
-            ? `Switched off by you: ${switchedOff
-                .map((p) => (p === "art" ? "art exhibition ticket sales" : p === "bleko" ? "new BLEKO RSVPs" : "stall bookings"))
-                .join(", ")}. `
+            ? `Switched off by you: ${switchedOff.map((p) => SWITCH_NAMES[p]).join(", ")}. `
             : ""}
           Ask Claude to stop ticket sales, RSVPs or stall bookings, or open them again.
         </p>
