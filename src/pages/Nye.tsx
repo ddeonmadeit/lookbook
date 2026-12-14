@@ -139,9 +139,6 @@ function Flyer() {
   );
 }
 
-/** The site's tab icon (the countdown's blue KNOTS mark), in this page's orange. */
-const NYE_ICON = `${import.meta.env.BASE_URL}nye/favicon.svg`;
-
 const ROOFTOP_ALT = "The rooftop on New Year's Eve: the city skyline and fireworks over Sydney";
 
 const ROOFTOP_FPS = 30;
@@ -507,21 +504,12 @@ const Nye = () => {
     const prevTheme = theme?.content;
     if (theme) theme.content = "#000000";
     document.documentElement.classList.add("nye-doc");
-    // Tab icon: the site's KNOTS mark in the page's orange (public/nye/favicon.svg).
-    let icon = document.head.querySelector<HTMLLinkElement>("link[rel='icon']");
-    const prevIcon = icon?.getAttribute("href") ?? null;
-    if (!icon) {
-      icon = Object.assign(document.createElement("link"), { rel: "icon" });
-      document.head.appendChild(icon);
-    }
-    icon.setAttribute("href", NYE_ICON);
+    // (Its tab icon is the site's, favicon.ico, like every page.)
     return () => {
       document.title = prevTitle;
       robots.remove();
       if (theme && prevTheme) theme.content = prevTheme;
       document.documentElement.classList.remove("nye-doc", "nye-locked");
-      // Leaving: the icon from before, or the site's own if this page's HTML set the orange one.
-      icon?.setAttribute("href", prevIcon && prevIcon !== NYE_ICON ? prevIcon : `${import.meta.env.BASE_URL}favicon.ico`);
     };
   }, []);
 
