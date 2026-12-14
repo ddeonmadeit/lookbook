@@ -222,7 +222,11 @@ NYE page, and has its own HTML (title, description, link preview
   are one person; doing it again updates their details and keeps their ref). The list stops at 200 and
   closes at 2am on the 20th; the page never says how many are on it. The
   person sees "You're on the list" with their ref, kept on their phone.
-  (It was $10 tickets until 10 Dec; none were bought.)
+  (It was $10 tickets until 10 Dec; none were bought.) The direct link to share
+  is **knotsss.com/bleko**: the same page, opened on the BLEKO card with its
+  RSVP button on screen, and its own link preview ("BLEKO Takeover · RSVP");
+  knotsss.com/knots-3rd-space#bleko does the same. The dashboard's BLEKO
+  section has it to copy.
 - **Brand stalls** at the Local Brands Market on the 20th are paid for in
   Stripe's form on the page (Apple Pay included): $75 each, 10 in all, one per
   booking; Stripe asks for the brand name, its Instagram and a phone number.

@@ -81,6 +81,11 @@ describe("Knots 3rd Space", () => {
     expect(PRICES.stall).toBe(75);
   });
 
+  it("has a link straight to the BLEKO night (#bleko; knotsss.com/bleko)", () => {
+    expect(DAYS.filter((d) => d.anchor).map((d) => [d.date, d.anchor])).toEqual([["2026-12-19", "bleko"]]);
+    expect(DAYS.find((d) => d.anchor === "bleko")?.events.some((e) => e.entry === "rsvp")).toBe(true);
+  });
+
   it("points 21–24 Dec at @knots.raw", () => {
     expect(K3S.more).toBe("21–24 Dec");
     expect(K3S.instagram).toBe("knots.raw");

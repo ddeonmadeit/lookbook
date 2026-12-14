@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { ticketCount, ticketRef } from "@/lib/nye";
 
 const LINK = "https://knotsss.com/knots-3rd-space";
+/** Straight to the BLEKO night's RSVP (the page opens on its card). */
+const BLEKO_LINK = "https://knotsss.com/bleko";
 
 /**
  * The same numbers as in the k3s-tickets function. Only the dashboard knows
@@ -553,6 +555,18 @@ const K3sPanel = () => {
             <ListChecks className="w-3.5 h-3.5 flex-shrink-0" /> BLEKO Takeover · RSVPs
           </p>
           <p className="font-body text-[11px] text-muted-foreground mt-0.5">Sat 19 Dec, 8pm–2am · free entry</p>
+          <button
+            type="button"
+            onClick={async () => {
+              if (await copyText(BLEKO_LINK)) toast.success("RSVP link copied", { description: BLEKO_LINK });
+              else toast(BLEKO_LINK);
+            }}
+            className="mt-1 inline-flex items-center gap-1 font-body text-[11px] text-muted-foreground underline underline-offset-2 max-sm:py-1.5"
+            aria-label="Copy the BLEKO RSVP link"
+          >
+            <Copy className="w-3 h-3 flex-shrink-0" />
+            knotsss.com/bleko
+          </button>
         </div>
         <Button size="sm" variant="outline" onClick={exportRsvps} disabled={rsvps.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label="Download the BLEKO guest list">
           <Download className="w-4 h-4 mr-1.5" />
