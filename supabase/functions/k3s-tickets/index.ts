@@ -2,11 +2,16 @@
 // knotsss.com/knots-3rd-space:
 //   • tickets for the Paint & Sip Art Exhibition (18 Dec): $10, and one ticket
 //     covers the day and the night,
-//   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for, and
+//   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for,
 //   • the BLEKO Takeover (night of 19 Dec): free for anyone who puts their name and
 //     number down by 4pm that day (the dashboard keeps the list, table
 //     event_rsvps); after that the page says the guest list is full, and sells
-//     $15 tickets until the night ends.
+//     $15 tickets until the night ends, and
+//   • tickets for Unpopular Opinions Night (night of 20 Dec): $9 online until it
+//     starts at 6pm; after that it's $15 at the door (not through the site); and
+//     applications to present at it ("Be a presenter", table presenter_applications).
+// The atlantisonajetski listening party (18 Dec, 8pm–late) is free with an RSVP too
+// (open until 2am; the paint & sip and art exhibition before it need the ticket).
 // Everything else that week is free and open, so there's nothing to sell for it.
 // (The BLEKO night was sold as $10 tickets until it went free on 10 Dec; none were bought.)
 //
@@ -55,6 +60,7 @@ const PRODUCTS = {
     descriptor: "ART EXHIBITION",
     /** The order's note, and (with how many) the payment's description. */
     label: "Art exhibition ticket",
+    doorPrice: null,
     stall: false,
   },
   "bleko-tickets": {
@@ -75,6 +81,7 @@ const PRODUCTS = {
     /** Card statements read "KNOTS* BLEKO TAKEOVER". */
     descriptor: "BLEKO TAKEOVER",
     label: "BLEKO Takeover ticket",
+    doorPrice: null,
     stall: false,
   },
   stall: {
@@ -94,7 +101,30 @@ const PRODUCTS = {
     /** Card statements read "KNOTS* POPUP STALL". */
     descriptor: "POPUP STALL",
     label: "Pop-up stall",
+    doorPrice: null,
     stall: true,
+  },
+  opinions: {
+    id: "opinions",
+    event: "k3s-2026-opinions",
+    /** On Stripe's form and the buyer's receipt. */
+    item: "Unpopular Opinions Night — entry",
+    details: `${VENUE} · Sun 20 Dec 2026, 6pm–12am · hosted by Daniel Ngabz`,
+    price: 9,
+    /** No limit. */
+    capacity: null,
+    /** Up to 10 at once, for a group. */
+    maxPerOrder: 10,
+    salesStart: null,
+    onSaleFrom: null,
+    /** $9 online until the night starts at 6pm; after that it's $15 at the door. */
+    salesEnd: "2026-12-20T18:00:00+11:00",
+    /** Card statements read "KNOTS* OPINIONS NIGHT" (the whole line can be 22 characters at most). */
+    descriptor: "OPINIONS NIGHT",
+    label: "Unpopular Opinions Night ticket",
+    /** What it costs at the door once online sales close (said to anyone who tries to buy after). */
+    doorPrice: 15,
+    stall: false,
   },
 } as const;
 type ProductId = keyof typeof PRODUCTS;
@@ -111,17 +141,43 @@ const RSVPS = {
     capacity: null as number | null,
     /** RSVPs close at 4pm on the day: then the guest list shows as full, and BLEKO tickets go on sale. */
     closes: "2026-12-19T16:00:00+11:00",
+    /** What a late RSVP is told. */
+    closedMessage: "The guest list is full.",
+  },
+  atlantis: {
+    id: "atlantis",
+    /** The atlantisonajetski listening party, Fri 18 Dec from 8pm (free, its own thing; the art exhibition before it isn't). */
+    event: "k3s-2026-atlantis",
+    capacity: null as number | null,
+    /** It runs 8pm–late: RSVPs open until 2am. */
+    closes: "2026-12-19T02:00:00+11:00",
+    closedMessage: "RSVPs have closed.",
   },
 } as const;
 type RsvpId = keyof typeof RSVPS;
+
+/** Calls for presenters: people apply on the page; the dashboard lists them (table presenter_applications). */
+const CALLS = {
+  opinions: {
+    id: "opinions",
+    event: "k3s-2026-opinions",
+    /** Applications close when the night starts. */
+    closes: "2026-12-20T18:00:00+11:00",
+  },
+} as const;
+type CallId = keyof typeof CALLS;
+type Call = (typeof CALLS)[CallId];
+const callOf = (id: unknown): Call | null => (typeof id === "string" && id in CALLS ? CALLS[id as CallId] : null);
 type Rsvp = (typeof RSVPS)[RsvpId];
 const rsvpOf = (id: unknown): Rsvp | null => (typeof id === "string" && id in RSVPS ? RSVPS[id as RsvpId] : null);
 
 /**
  * Lets the page and dashboard tell this version from later ones. 2: BLEKO went from tickets to
  * RSVPs. 3: tickets for the art exhibition. 4: BLEKO RSVPs close at 4pm on the day, then $15 tickets.
+ * 5: $9 tickets for Unpopular Opinions Night, applications to present at it, and an RSVP list for
+ * the atlantisonajetski listening party.
  */
-const VERSION = 4;
+const VERSION = 5;
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/knots-3rd-space/controls.json";
@@ -187,7 +243,7 @@ async function switchedOff(now = Date.now()): Promise<Set<string>> {
     let off = new Set<string>();
     if (res.ok) {
       const raw = (await res.json()) as { sold_out?: unknown; all_sold_out?: unknown };
-      const ids = [...Object.keys(PRODUCTS), ...Object.keys(RSVPS)];
+      const ids = [...Object.keys(PRODUCTS), ...Object.keys(RSVPS), ...Object.keys(CALLS).map((k) => `${k}-presenters`)];
       if (raw?.all_sold_out === true) off = new Set(ids);
       else if (Array.isArray(raw?.sold_out)) off = new Set(raw.sold_out.filter((x): x is string => ids.includes(x as string)));
     } else if (res.status !== 404) {
@@ -216,7 +272,7 @@ async function ordersFor(db: SupabaseClient, p: Product): Promise<Order[]> {
 function instagramHandle(raw: string | null | undefined) {
   const h = String(raw ?? "")
     .trim()
-    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, "")
     .replace(/[/?#].*$/, "")
     .replace(/^@+/, "")
     .replace(/\s+/g, "");
@@ -328,11 +384,21 @@ function phoneNumber(raw: unknown) {
 function rsvpInstagram(raw: unknown) {
   const h = String(raw ?? "")
     .trim()
-    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, "")
     .replace(/[/?#].*$/, "")
     .replace(/[^A-Za-z0-9._]/g, "")
     .slice(0, 30);
   return h ? `@${h}` : null;
+}
+
+/** What someone wants to talk about, tidied: single spaces, 1–500 characters. */
+function topicText(raw: unknown) {
+  const t = String(raw ?? "")
+    .normalize("NFC")
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Array.from(t).slice(0, 500).join("").trim();
 }
 
 interface RsvpRow {
@@ -519,6 +585,9 @@ Deno.serve(async (req) => {
       name?: string;
       phone?: string;
       instagram?: string;
+      /** Presenter applications: what they'd talk about, and whether they'll have a slideshow. */
+      topic?: string;
+      slideshow?: boolean;
       /** A field people never see; only bots fill it in. */
       extra?: string;
     };
@@ -538,14 +607,16 @@ Deno.serve(async (req) => {
       }
       const rsvp: Record<string, { status: RsvpStatus }> = {};
       for (const r of Object.values(RSVPS)) rsvp[r.id] = { status: await rsvpStatus(db, r, off, now) };
-      return json({ version: VERSION, currency: CURRENCY.toUpperCase(), products, rsvp });
+      const apply: Record<string, { status: "open" | "closed" }> = {};
+      for (const c of Object.values(CALLS)) apply[c.id] = { status: now >= Date.parse(c.closes) || off.has(`${c.id}-presenters`) ? "closed" : "open" };
+      return json({ version: VERSION, currency: CURRENCY.toUpperCase(), products, rsvp, apply });
     }
 
     if (body.action === "rsvp") {
       const r = rsvpOf(body.event);
       if (!r) return json({ error: "Choose an event." }, 400);
       // After 4pm on the day the page shows the guest list as full, and sells tickets.
-      if (now >= Date.parse(r.closes)) return json({ error: "The guest list is full." }, 410);
+      if (now >= Date.parse(r.closes)) return json({ error: r.closedMessage }, 410);
       const name = personName(body.name);
       if (!name) return json({ error: "Add your name." }, 400);
       const phone = phoneNumber(body.phone);
@@ -561,13 +632,58 @@ Deno.serve(async (req) => {
       return json({ status: added.status, rsvp: rsvpOut(r, added.row) });
     }
 
+    if (body.action === "apply") {
+      const c = callOf(body.event);
+      if (!c) return json({ error: "Choose an event." }, 400);
+      if (now >= Date.parse(c.closes)) return json({ error: "Applications have closed." }, 410);
+      const name = personName(body.name);
+      if (!name) return json({ error: "Add your name." }, 400);
+      const phone = phoneNumber(body.phone);
+      if (!phone) return json({ error: "Enter a valid phone number." }, 400);
+      const instagram = rsvpInstagram(body.instagram);
+      const topic = topicText(body.topic);
+      if (!topic) return json({ error: "Tell us your topic." }, 400);
+      if (typeof body.slideshow !== "boolean") return json({ error: "Say whether you'll have a slideshow." }, 400);
+      const slideshow = body.slideshow;
+      const out = (id: string, status: "received" | "updated") =>
+        json({ status, application: { event: c.id, ref: ref(id), name, phone, instagram: instagram ?? "", topic, slideshow } });
+      // A bot: tell it it worked, and keep nothing.
+      if (String(body.extra ?? "").trim()) return out(crypto.randomUUID(), "received");
+      const off = await switchedOff(now);
+      if (off.has(`${c.id}-presenters`)) return json({ error: "Applications have closed." }, 409);
+      const fields = { name, instagram, topic, slideshow, updated_at: new Date(now).toISOString() };
+      const { data: found, error: findErr } = await db
+        .from("presenter_applications").select("id").eq("event", c.event).eq("phone", phone).maybeSingle();
+      if (findErr) throw findErr;
+      if (found) {
+        const { error } = await db.from("presenter_applications").update(fields).eq("id", (found as { id: string }).id);
+        if (error) throw error;
+        return out((found as { id: string }).id, "updated");
+      }
+      const { data: row, error } = await db
+        .from("presenter_applications").insert({ event: c.event, phone, ...fields }).select("id").single();
+      if (error) {
+        // The same number, a moment ago (a double tap).
+        if (error.code === "23505") {
+          const { data: again } = await db.from("presenter_applications").select("id").eq("event", c.event).eq("phone", phone).maybeSingle();
+          if (again) {
+            await db.from("presenter_applications").update(fields).eq("id", (again as { id: string }).id);
+            return out((again as { id: string }).id, "updated");
+          }
+        }
+        throw error;
+      }
+      return out((row as { id: string }).id, "received");
+    }
+
     if (body.action === "checkout") {
       // A page from before the BLEKO night went free (its tickets are "bleko-tickets" now).
       if (body.product === "bleko") return json({ error: "This page is out of date — reload it to RSVP or get tickets." }, 410);
       const p = productOf(body.product);
       if (!p) return json({ error: "Choose tickets or a stall." }, 400);
       if (now >= Date.parse(p.salesEnd)) {
-        return json({ error: p.stall ? "Stall bookings have closed." : "Ticket sales have closed." }, 410);
+        const why = p.stall ? "Stall bookings have closed." : p.doorPrice ? `Online tickets have closed — it's $${p.doorPrice} at the door.` : "Ticket sales have closed.";
+        return json({ error: why }, 410);
       }
       if (p.salesStart && now < Date.parse(p.salesStart)) {
         return json({ error: `Tickets go on sale at ${p.onSaleFrom}.` }, 409);

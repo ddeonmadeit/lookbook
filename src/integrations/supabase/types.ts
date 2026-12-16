@@ -128,6 +128,42 @@ export type Database = {
         }
         Relationships: []
       }
+      presenter_applications: {
+        Row: {
+          id: string
+          event: string
+          name: string
+          phone: string
+          instagram: string | null
+          topic: string
+          slideshow: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          event: string
+          name: string
+          phone: string
+          instagram?: string | null
+          topic: string
+          slideshow: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          event?: string
+          name?: string
+          phone?: string
+          instagram?: string | null
+          topic?: string
+          slideshow?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       restock_reminders: {
         Row: {
           id: string

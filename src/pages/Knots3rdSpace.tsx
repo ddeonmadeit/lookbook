@@ -20,6 +20,9 @@ import {
   type K3sRsvp,
   type ProductId,
   type TicketId,
+  type RsvpId,
+  type K3sApplication,
+  applyState,
   dayLabel,
   maxPerOrder,
   priceOf,
@@ -114,11 +117,19 @@ function Paper() {
 const SHEETS: Record<TicketId, { title: string; when: string }> = {
   art: { title: "Art exhibition · Fri 18 Dec", when: "day and night" },
   "bleko-tickets": { title: "BLEKO Takeover · Sat 19 Dec", when: "8pm–2am" },
+  opinions: { title: "Unpopular Opinions · Sun 20 Dec", when: "6pm–12am" },
 };
 
 /** The BLEKO night, as the RSVP sheet names it. */
-const BLEKO_NIGHT = "BLEKO Takeover · Sat 19 Dec";
-const BLEKO_HOURS = "8pm–2am";
+const RSVP_NIGHTS: Record<RsvpId, { title: string; sub: string; label: string; button: string }> = {
+  bleko: { title: "BLEKO Takeover · Sat 19 Dec", sub: "8pm–2am · free with an RSVP by 4pm on the day", label: "RSVP for the BLEKO Takeover", button: "RSVP" },
+  atlantis: {
+    title: "Listening party · Fri 18 Dec",
+    sub: "atlantisonajetski · 8pm–late · free with an RSVP",
+    label: "RSVP for the atlantisonajetski listening party",
+    button: "RSVP to the listening party",
+  },
+};
 
 /**
  * supabase.functions.invoke() reports any non-2xx as a generic error and
@@ -164,7 +175,7 @@ interface Session {
 }
 
 /** What's said under the ticket, stall or RSVP button. */
-type Messages = Partial<Record<ProductId | "bleko", string | null>>;
+type Messages = Partial<Record<ProductId | RsvpId, string | null>>;
 
 /** The day's flyer, once it has one. Until then the card just shows what's on. */
 function Flyer({ day }: { day: K3sDay }) {
@@ -262,7 +273,7 @@ function RsvpStub({ rsvp, fresh }: { rsvp: K3sRsvp; fresh: boolean }) {
 }
 
 /** Name, phone number and (if they like) Instagram: all an RSVP needs. */
-function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => void }) {
+function RsvpForm({ event, onDone }: { event: RsvpId; onDone: (rsvp: K3sRsvp, already: boolean) => void }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [instagram, setInstagram] = useState("");
@@ -285,7 +296,7 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
     setError(null);
     const { data, error: failed } = await k3s<{ status: "confirmed" | "already"; rsvp: K3sRsvp }>({
       action: "rsvp",
-      event: "bleko",
+      event,
       name,
       phone,
       instagram,
@@ -357,9 +368,101 @@ function RsvpForm({ onDone }: { onDone: (rsvp: K3sRsvp, already: boolean) => voi
         </p>
       )}
       <button type="submit" className="k3s-btn is-primary is-wide" disabled={sending}>
-        {sending ? "Sending…" : "RSVP"}
+        {sending ? "Sending…" : RSVP_NIGHTS[event].button}
       </button>
       <p className="k3s-form-note">Free entry. Your name goes on the list for the door; we'll only use your number about this night.</p>
+    </form>
+  );
+}
+
+/** "Be a presenter" at Unpopular Opinions Night: name, number, Instagram, topic, and whether they'll have a slideshow. */
+function PresenterForm({ onDone }: { onDone: (application: K3sApplication, updated: boolean) => void }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [topic, setTopic] = useState("");
+  const [slideshow, setSlideshow] = useState<boolean | null>(null);
+  const [extra, setExtra] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true });
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    if (!name.trim()) return setError("Add your name.");
+    if (phone.replace(/\D/g, "").length < 8) return setError("Enter a valid phone number.");
+    if (!topic.trim()) return setError("Tell us your topic.");
+    if (slideshow === null) return setError("Say whether you'll have a slideshow.");
+    setSending(true);
+    setError(null);
+    const { data, error: failed } = await k3s<{ status: "received" | "updated"; application: K3sApplication }>({
+      action: "apply",
+      event: "opinions",
+      name,
+      phone,
+      instagram,
+      topic,
+      slideshow,
+      extra,
+    });
+    setSending(false);
+    if (failed || !data?.application) return setError(failed ?? "Something went wrong — please try again.");
+    onDone(data.application, data.status === "updated");
+  };
+
+  return (
+    <form className="k3s-form" onSubmit={submit} noValidate>
+      <label className="k3s-field">
+        <span>Name</span>
+        <input ref={first} className="k3s-input" type="text" name="name" autoComplete="name" maxLength={80} value={name}
+          onChange={(e) => setName(e.target.value)} placeholder="Your name" required />
+      </label>
+      <label className="k3s-field">
+        <span>Phone</span>
+        <input className="k3s-input" type="tel" name="phone" inputMode="tel" autoComplete="tel" maxLength={24} value={phone}
+          onChange={(e) => setPhone(e.target.value)} placeholder="0412 345 678" required />
+      </label>
+      <label className="k3s-field">
+        <span>Instagram</span>
+        <input className="k3s-input" type="text" name="instagram" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          maxLength={60} value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@yourhandle" />
+      </label>
+      <label className="k3s-field">
+        <span>Your topic</span>
+        <textarea className="k3s-input k3s-textarea" name="topic" maxLength={500} rows={3} value={topic}
+          onChange={(e) => setTopic(e.target.value)} placeholder="Your unpopular opinion" required />
+      </label>
+      <fieldset className="k3s-field k3s-choice">
+        <legend>We'll have a projector. Will you plan to have a slideshow?</legend>
+        <div className="k3s-choice-row">
+          {([true, false] as const).map((yes) => (
+            <label key={String(yes)} className={`k3s-tick${slideshow === yes ? " is-on" : ""}`}>
+              <input type="checkbox" name={yes ? "slideshow-yes" : "slideshow-no"} checked={slideshow === yes}
+                onChange={(e) => setSlideshow(e.target.checked ? yes : null)} />
+              <span>{yes ? "Yes" : "No"}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {/* People never see this; bots fill in every field. */}
+      <label className="k3s-hp" aria-hidden="true">
+        Leave this empty
+        <input type="text" name="extra" tabIndex={-1} autoComplete="off" value={extra} onChange={(e) => setExtra(e.target.value)} />
+      </label>
+      {error && (
+        <p className="k3s-form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="k3s-btn is-primary is-wide" disabled={sending}>
+        {sending ? "Sending…" : "Send application"}
+      </button>
+      <p className="k3s-form-note">We'll only use your details about this night, and get in touch if you're on.</p>
     </form>
   );
 }
@@ -380,9 +483,11 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const [confirming, setConfirming] = useState<ProductId | null>(null);
   const [messages, setMessages] = useState<Messages>({});
   const [session, setSession] = useState<Session | null>(null);
-  const [rsvpOpen, setRsvpOpen] = useState(false);
+  const [rsvpOpen, setRsvpOpen] = useState<RsvpId | null>(null);
+  const [presenterOpen, setPresenterOpen] = useState(false);
+  const [applied, setApplied] = useState<{ application: K3sApplication; updated: boolean } | null>(null);
   // How many tickets of each kind; and what's typed in a quantity box while it's being edited (it may be empty mid-edit).
-  const [quantities, setQuantities] = useState<Record<TicketId, number>>({ art: 1, "bleko-tickets": 1 });
+  const [quantities, setQuantities] = useState<Record<TicketId, number>>({ art: 1, "bleko-tickets": 1, opinions: 1 });
   const [qtyText, setQtyText] = useState<Partial<Record<TicketId, string | null>>>({});
   const setQuantity = (id: TicketId, n: number) => setQuantities((q) => ({ ...q, [id]: n }));
   const [bookings, setBookings] = useState<K3sBooking[]>(() => savedBookings());
@@ -463,14 +568,15 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
 
   const artLimit = maxPerOrder(availability, "art");
   const blekoLimit = maxPerOrder(availability, "bleko-tickets");
-  const limitOf = (id: TicketId) => (id === "art" ? artLimit : blekoLimit);
+  const opinionsLimit = maxPerOrder(availability, "opinions");
+  const limitOf = (id: TicketId) => (id === "art" ? artLimit : id === "bleko-tickets" ? blekoLimit : opinionsLimit);
   useEffect(() => {
     setQuantities((q) =>
-      q.art > artLimit || q["bleko-tickets"] > blekoLimit
-        ? { art: Math.min(q.art, artLimit), "bleko-tickets": Math.min(q["bleko-tickets"], blekoLimit) }
+      q.art > artLimit || q["bleko-tickets"] > blekoLimit || q.opinions > opinionsLimit
+        ? { art: Math.min(q.art, artLimit), "bleko-tickets": Math.min(q["bleko-tickets"], blekoLimit), opinions: Math.min(q.opinions, opinionsLimit) }
         : q,
     );
-  }, [artLimit, blekoLimit]);
+  }, [artLimit, blekoLimit, opinionsLimit]);
 
   const confirm = useCallback(
     async (sessionId: string, product: ProductId | null) => {
@@ -538,7 +644,8 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   };
 
   const closeSheet = useCallback(() => {
-    setRsvpOpen(false);
+    setRsvpOpen(null);
+    setPresenterOpen(false);
     setSession((s) => {
       // Give the places back now rather than when the payment form times out.
       if (s) k3s({ action: "release", session_id: s.sessionId }).then(() => refresh());
@@ -546,7 +653,7 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
     });
   }, [refresh]);
 
-  const sheetOpen = Boolean(session) || rsvpOpen;
+  const sheetOpen = Boolean(session) || Boolean(rsvpOpen) || presenterOpen;
 
   // The page behind a sheet stays put.
   useEffect(() => {
@@ -591,15 +698,16 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const onRsvp = (rsvp: K3sRsvp, already: boolean) => {
     setRsvps(saveRsvp(rsvp));
     setFreshRef(rsvp.ref);
-    setRsvpOpen(false);
-    say("bleko", already ? "You were already on the list — we've updated your details." : null);
-    showStubs("bleko");
+    setRsvpOpen(null);
+    say(rsvp.event, already ? "You were already on the list — we've updated your details." : null);
+    showStubs(rsvp.event);
     refresh();
   };
 
   const stallState = saleState(availability, failed, "stall");
   const stallPrice = priceOf(availability, "stall");
   const listState = rsvpState(availability, failed, "bleko");
+  const atlantisState = rsvpState(availability, failed, "atlantis");
   const stallBookings = bookings.filter((b) => b.product === "stall");
   const ticketsFor = (id: TicketId) => bookings.filter((b) => b.product === id);
 
@@ -638,50 +746,65 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
               ? "Opening…"
               : `Book a stall · ${dollars(stallPrice)}`;
 
-  const rsvpLabel = listShut
-    ? "Guest list full"
-    : listState === "unavailable"
-      ? "RSVPs open soon"
-      : rsvps.length
-        ? "RSVP someone else"
-        : "RSVP";
-
-  const rsvpBlock = (
-    <div className="k3s-rsvp" data-rsvp="bleko">
-      <p className="k3s-tag is-paid">
-        {listShut && blekoTicketsOut ? `${dollars(priceOf(availability, "bleko-tickets"))} entry` : "Free with RSVP"}
-      </p>
-      {rsvps.length > 0 && (
-        <div
-          className="k3s-stubs"
-          ref={(el) => {
-            stubRefs.current.bleko = el;
-          }}
-        >
-          {rsvps.map((r) => (
-            <RsvpStub key={r.ref} rsvp={r} fresh={r.ref === freshRef} />
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        className={`k3s-btn is-wide ${rsvps.length ? "is-outline" : "is-primary"}`}
-        onClick={() => {
-          say("bleko", null);
-          setRsvpOpen(true);
-        }}
-        disabled={listState !== "open"}
-      >
-        {rsvpLabel}
-      </button>
-      {listState === "open" && <p className="k3s-rsvp-note">RSVP by {K3S.blekoRsvpBy} to get in free.</p>}
-      {messages.bleko && (
-        <p className="k3s-message" role="status">
-          {messages.bleko}
+  /** A night's free RSVP: the BLEKO night (the guest list, then tickets) or the listening party. */
+  const rsvpBlock = (id: RsvpId) => {
+    const state = id === "bleko" ? listState : atlantisState;
+    const shut = state === "full" || state === "closed";
+    const mine = rsvps.filter((r) => r.event === id);
+    const label =
+      id === "bleko" && shut
+        ? "Guest list full"
+        : state === "full"
+          ? "Guest list full"
+          : state === "closed"
+            ? "RSVPs closed"
+            : state === "unavailable"
+              ? "RSVPs open soon"
+              : mine.length
+                ? "RSVP someone else"
+                : RSVP_NIGHTS[id].button;
+    return (
+      <div className="k3s-rsvp" data-rsvp={id}>
+        <p className="k3s-tag is-paid">
+          {id === "bleko" && listShut && blekoTicketsOut ? `${dollars(priceOf(availability, "bleko-tickets"))} entry` : "Free with RSVP"}
         </p>
-      )}
-    </div>
-  );
+        {mine.length > 0 && (
+          <div
+            className="k3s-stubs"
+            ref={(el) => {
+              stubRefs.current[id] = el;
+            }}
+          >
+            {mine.map((r) => (
+              <RsvpStub key={r.ref} rsvp={r} fresh={r.ref === freshRef} />
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className={`k3s-btn is-wide ${mine.length ? "is-outline" : "is-primary"}`}
+          onClick={() => {
+            say(id, null);
+            setRsvpOpen(id);
+          }}
+          disabled={state !== "open"}
+        >
+          {label}
+        </button>
+        {/* Shown while the page asks, too, so nothing below moves once it knows (the #bleko link scrolls to a card further down). */}
+        {(state === "open" || (state === "loading" && id !== "bleko")) && (
+          <p className="k3s-rsvp-note">
+            {id === "bleko" ? `RSVP by ${K3S.blekoRsvpBy} to get in free.` : "Free with an RSVP: you're on the list at the door."}
+          </p>
+        )}
+        {messages[id] && (
+          <p className="k3s-message" role="status">
+            {messages[id]}
+          </p>
+        )}
+      </div>
+    );
+  };
 
   /** Tickets of one kind: what's been bought on this phone, how many, and the button. */
   const ticketsBlock = (id: TicketId, intro?: ReactNode) => {
@@ -800,6 +923,48 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
     </div>
   );
 
+  const onApplied = (application: K3sApplication, updated: boolean) => {
+    setApplied({ application, updated });
+    setPresenterOpen(false);
+  };
+
+  // Unpopular Opinions Night: $10 online until it starts, $15 at the door; and the call for presenters.
+  const opinionsState = saleState(availability, failed, "opinions");
+  const callState = applyState(availability, failed, "opinions");
+  const opinionsBlock = (
+    <>
+      <p className="k3s-tag is-paid">
+        {opinionsState === "closed" ? `${dollars(K3S.opinionsDoorPrice)} at the door` : `${dollars(priceOf(availability, "opinions"))} entry`}
+      </p>
+      {ticketsBlock(
+        "opinions",
+        <p className="k3s-sale-text">
+          {opinionsState === "closed"
+            ? `Online tickets have closed: it's ${dollars(K3S.opinionsDoorPrice)} at the door.`
+            : `${dollars(priceOf(availability, "opinions"))} tickets online until ${K3S.opinionsOnlineUntil}, or ${dollars(K3S.opinionsDoorPrice)} at the door.`}
+        </p>,
+      )}
+      <div className="k3s-sellers" data-call="opinions">
+        <p className="k3s-sellers-label">Be a presenter</p>
+        <p className="k3s-sellers-text">Got an unpopular opinion? Apply to present it on the night.</p>
+        {applied ? (
+          <p className="k3s-message" role="status">
+            {applied.updated ? "We've updated your application" : "Application sent"}, {applied.application.name}. We'll be in touch.
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="k3s-btn is-outline is-wide"
+            onClick={() => setPresenterOpen(true)}
+            disabled={callState !== "open"}
+          >
+            {callState === "closed" ? "Applications closed" : callState === "unavailable" ? "Applications open soon" : "Be a presenter"}
+          </button>
+        )}
+      </div>
+    </>
+  );
+
   const eventRow = (e: K3sEvent, day: K3sDay) => (
     <section key={`${e.slot}-${e.title}`} className={`k3s-event is-${e.slot}`}>
       <p className="k3s-slot">
@@ -811,12 +976,19 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       {e.blurb && <p className="k3s-event-blurb">{e.blurb}</p>}
       {e.entry === "rsvp" ? (
         <>
-          {rsvpBlock}
+          {rsvpBlock(e.rsvp ?? "bleko")}
           {/* Once the guest list closes, the night's tickets. */}
           {e.tickets && showBlekoTickets && ticketsBlock(e.tickets)}
         </>
+      ) : e.entry === "ticket" && e.tickets === "opinions" ? (
+        opinionsBlock
       ) : e.entry === "ticket" ? (
-        <p className="k3s-tag is-paid">{dollars(priceOf(availability, day.tickets ?? "art"))} entry</p>
+        <div className="k3s-tags">
+          <p className="k3s-tag is-paid">
+            {dollars(priceOf(availability, day.tickets ?? "art"))} {e.paidFor ?? "entry"}
+          </p>
+          {e.alsoFree && <p className="k3s-tag">{e.alsoFree} free</p>}
+        </div>
       ) : (
         <p className="k3s-tag">Free entry</p>
       )}
@@ -880,7 +1052,10 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
                     ticketsBlock(
                       day.tickets,
                       <p className="k3s-sale-text">
-                        One {dollars(priceOf(availability, day.tickets))} ticket covers the day and the night, whichever you buy it for.
+                        {(day.ticketNote ?? "One {price} ticket covers the day and the night, whichever you buy it for.").replace(
+                          "{price}",
+                          dollars(priceOf(availability, day.tickets)),
+                        )}
                       </p>,
                     )}
                   {day.events.map((e) => eventRow(e, day))}
@@ -912,21 +1087,23 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
           className="k3s-sheet-wrap"
           role="dialog"
           aria-modal="true"
-          aria-label={session ? (session.product === "stall" ? "Book your stall" : "Buy tickets") : "RSVP for the BLEKO Takeover"}
+          aria-label={session ? (session.product === "stall" ? "Book your stall" : "Buy tickets") : presenterOpen ? "Be a presenter" : RSVP_NIGHTS[rsvpOpen ?? "bleko"].label}
         >
           <button type="button" className="k3s-sheet-backdrop" aria-label="Close" onClick={closeSheet} />
           <div className="k3s-sheet">
             <div className="k3s-sheet-head">
               <div>
                 <p className="k3s-sheet-title">
-                  {session ? (session.product === "stall" ? "Market stall · Sun 20 Dec" : SHEETS[session.product].title) : BLEKO_NIGHT}
+                  {session ? (session.product === "stall" ? "Market stall · Sun 20 Dec" : SHEETS[session.product].title) : presenterOpen ? "Be a presenter" : RSVP_NIGHTS[rsvpOpen ?? "bleko"].title}
                 </p>
                 <p className="k3s-sheet-sub">
                   {session
                     ? session.product === "stall"
                       ? `${dollars(session.total)} AUD · add your brand below`
                       : `${session.quantity} ${session.quantity === 1 ? "ticket" : "tickets"} · ${dollars(session.total)} AUD · ${SHEETS[session.product].when}`
-                    : `${BLEKO_HOURS} · free with an RSVP by 4pm on the day`}
+                    : presenterOpen
+                      ? "Unpopular Opinions Night · Sun 20 Dec, 6pm–12am"
+                      : RSVP_NIGHTS[rsvpOpen ?? "bleko"].sub}
                 </p>
               </div>
               <button type="button" className="k3s-sheet-close" onClick={closeSheet} aria-label="Close">
@@ -938,8 +1115,10 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
                 <EmbeddedCheckoutProvider stripe={stripeFor(session.publishableKey)} options={checkoutOptions}>
                   <EmbeddedCheckout />
                 </EmbeddedCheckoutProvider>
+              ) : presenterOpen ? (
+                <PresenterForm onDone={onApplied} />
               ) : (
-                <RsvpForm onDone={onRsvp} />
+                <RsvpForm event={rsvpOpen ?? "bleko"} onDone={onRsvp} />
               )}
             </div>
           </div>
@@ -1192,6 +1371,19 @@ const STYLE = `
   .k3s-form .k3s-btn { margin-top: 4px; }
   .k3s-form-error { margin: 0; font-size: 13px; line-height: 1.5; color: var(--bone); }
   .k3s-form-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--taupe); }
+  .k3s-textarea { resize: vertical; min-height: 84px; line-height: 1.45; font-family: inherit; }
+  .k3s-choice { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .k3s-choice legend { padding: 0; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--bone); }
+  .k3s-choice-row { display: flex; gap: 10px; }
+  .k3s-tick {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--bone);
+  }
+  .k3s-tick.is-on { border-color: var(--bone); background: rgba(239,232,220,0.08); }
+  .k3s-tick input { width: 18px; height: 18px; margin: 0; accent-color: #efe8dc; }
+  .k3s-tick:has(input:focus-visible) { outline: 2px solid var(--bone); outline-offset: 2px; }
+  .k3s-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .k3s-tags .k3s-tag { margin: 0; }
   .k3s-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 
   @keyframes k3sUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
