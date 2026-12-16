@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ListChecks, Store, Ticket, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, ListChecks, Mic, Store, Ticket, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ticketCount, ticketRef } from "@/lib/nye";
@@ -16,13 +16,22 @@ const BLEKO_LINK = "https://knotsss.com/bleko";
  */
 const STALLS = 10;
 const BLEKO = "k3s-2026-bleko";
+const ATLANTIS = "k3s-2026-atlantis";
+const OPINIONS = "k3s-2026-opinions";
+
+/** The free RSVP lists: the BLEKO night's, and the atlantisonajetski listening party's. */
+type RsvpList = "bleko" | "atlantis";
+const RSVP_LISTS: Record<RsvpList, { event: string; name: string; file: string; download: string }> = {
+  bleko: { event: BLEKO, name: "BLEKO", file: "knots-3rd-space-bleko-rsvps.csv", download: "Download the BLEKO guest list" },
+  atlantis: { event: ATLANTIS, name: "listening party", file: "knots-3rd-space-listening-party-rsvps.csv", download: "Download the listening party guest list" },
+};
 const STALL_EVENT = "k3s-2026-stall";
 // How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
-/** What's sold as tickets: the art exhibition, and the BLEKO night once its guest list closes. */
-type TicketKind = "art" | "bleko-tickets";
-const TICKET_KINDS: TicketKind[] = ["art", "bleko-tickets"];
+/** What's sold as tickets: the art exhibition, the BLEKO night once its guest list closes, and Unpopular Opinions Night. */
+type TicketKind = "art" | "bleko-tickets" | "opinions";
+const TICKET_KINDS: TicketKind[] = ["art", "bleko-tickets", "opinions"];
 const TICKET_SALES: Record<
   TicketKind,
   { event: string; title: string; when: string; size: number | null; file: string; download: string; off: string }
@@ -30,7 +39,7 @@ const TICKET_SALES: Record<
   art: {
     event: "k3s-2026-art",
     title: "Paint & Sip Art Exhibition · tickets",
-    when: "Fri 18 Dec, 12pm–10pm · $10, one ticket for the day and the night",
+    when: "Fri 18 Dec, 12pm–8pm · $10, one ticket for the paint & sip and the art exhibition",
     size: 200,
     file: "knots-3rd-space-art-exhibition-tickets.csv",
     download: "Download the art exhibition ticket list",
@@ -45,21 +54,45 @@ const TICKET_SALES: Record<
     download: "Download the BLEKO ticket list",
     off: "BLEKO ticket sales",
   },
+  opinions: {
+    event: OPINIONS,
+    title: "Unpopular Opinions Night · tickets",
+    when: "Sun 20 Dec, 6pm–12am · $9 online until 6pm, then $15 at the door",
+    size: null,
+    file: "knots-3rd-space-unpopular-opinions-tickets.csv",
+    download: "Download the Unpopular Opinions ticket list",
+    off: "Unpopular Opinions ticket sales",
+  },
 };
-const noTickets = (): Record<TicketKind, Order[]> => ({ art: [], "bleko-tickets": [] });
+const noTickets = (): Record<TicketKind, Order[]> => ({ art: [], "bleko-tickets": [], opinions: [] });
 
-type List = TicketKind | "bleko" | "stall";
+type List = TicketKind | RsvpList | "stall" | "presenters";
 /** The switches in public/knots-3rd-space/controls.json, in the order they're listed. */
-const SWITCHES = ["art", "bleko", "bleko-tickets", "stall"];
+const SWITCHES = ["art", "atlantis", "bleko", "bleko-tickets", "stall", "opinions", "opinions-presenters"];
 const SWITCH_NAMES: Record<string, string> = {
   art: TICKET_SALES.art.off,
+  atlantis: "new listening party RSVPs",
   bleko: "new BLEKO RSVPs",
   "bleko-tickets": TICKET_SALES["bleko-tickets"].off,
   stall: "stall bookings",
+  opinions: TICKET_SALES.opinions.off,
+  "opinions-presenters": "presenter applications",
 };
+
+/** Someone who's applied to present at Unpopular Opinions Night. */
+interface Application {
+  id: string;
+  name: string;
+  phone: string;
+  instagram: string | null;
+  topic: string;
+  slideshow: boolean;
+  created_at: string;
+}
 
 interface Rsvp {
   id: string;
+  event: string;
   name: string;
   /** International form, e.g. +61412345678. */
   phone: string;
@@ -149,11 +182,13 @@ const igLink = (handle: string) => (
  * stall at the Local Brands Market.
  */
 const K3sPanel = () => {
-  const [rsvps, setRsvps] = useState<Rsvp[]>([]);
+  // Both RSVP lists' people (each row says which).
+  const [allRsvps, setRsvps] = useState<Rsvp[]>([]);
+  const [apps, setApps] = useState<Application[]>([]);
   const [stalls, setStalls] = useState<Order[]>([]);
   const [heldStalls, setHeldStalls] = useState(0);
   const [tickets, setTickets] = useState(noTickets);
-  const [heldTickets, setHeldTickets] = useState<Record<TicketKind, number>>({ art: 0, "bleko-tickets": 0 });
+  const [heldTickets, setHeldTickets] = useState<Record<TicketKind, number>>({ art: 0, "bleko-tickets": 0, opinions: 0 });
   const [open, setOpen] = useState<List | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -168,12 +203,18 @@ const K3sPanel = () => {
         .contains("items", JSON.stringify([{ kind: "ticket", event }]))
         .in("status", ["paid", "fulfilled", "refunded", "pending"])
         .order("created_at", { ascending: false });
-    const [list, stallRows, ...ticketRows] = await Promise.all([
-      supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", BLEKO).order("created_at"),
+    const [list, applications, stallRows, ...ticketRows] = await Promise.all([
+      supabase
+        .from("event_rsvps")
+        .select("id,event,name,phone,instagram,created_at,checked_in_at")
+        .in("event", [BLEKO, ATLANTIS])
+        .order("created_at"),
+      supabase.from("presenter_applications").select("id,name,phone,instagram,topic,slideshow,created_at").eq("event", OPINIONS).order("created_at"),
       ordersFor(STALL_EVENT),
       ...TICKET_KINDS.map((kind) => ordersFor(TICKET_SALES[kind].event)),
     ]);
     if (!list.error) setRsvps((list.data as Rsvp[]) ?? []);
+    if (!applications.error) setApps((applications.data as Application[]) ?? []);
     const since = Date.now() - HOLD_MS;
     // Held right now by people part-way through paying.
     const heldNow = (rows: Order[]) =>
@@ -216,6 +257,8 @@ const K3sPanel = () => {
   const validStalls = stalls.filter((o) => o.status !== "refunded");
   const stallCount = validStalls.reduce((n, o) => n + ticketCount(o), 0);
   const stallTaken = validStalls.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const rsvpsOf = (id: RsvpList) => allRsvps.filter((r) => r.event === RSVP_LISTS[id].event);
+  const rsvps = rsvpsOf("bleko");
   const inside = rsvps.filter((r) => r.checked_in_at).length;
   const sales = (kind: TicketKind) => {
     const valid = tickets[kind].filter((o) => o.status !== "refunded");
@@ -236,13 +279,23 @@ const K3sPanel = () => {
     return q ? list.filter((o) => [o.customer_name, o.customer_email, ticketRef(o.id)].some((v) => v?.toLowerCase().includes(q))) : list;
   }, [tickets, openKind, search]);
 
+  const openList: RsvpList | null = open === "bleko" || open === "atlantis" ? open : null;
   const shownRsvps = useMemo(() => {
+    if (!openList) return [];
     const q = search.trim().toLowerCase();
-    const list = [...rsvps].sort((a, b) => a.name.localeCompare(b.name));
+    const list = allRsvps.filter((r) => r.event === RSVP_LISTS[openList].event).sort((a, b) => a.name.localeCompare(b.name));
     return q
       ? list.filter((r) => [r.name, r.instagram, ticketRef(r.id)].some((v) => v?.toLowerCase().includes(q)) || phoneMatches(r.phone, q))
       : list;
-  }, [rsvps, search]);
+  }, [allRsvps, openList, search]);
+
+  const shownApps = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = [...apps].sort((a, b) => a.name.localeCompare(b.name));
+    return q
+      ? list.filter((a) => [a.name, a.instagram, a.topic, ticketRef(a.id)].some((v) => v?.toLowerCase().includes(q)) || phoneMatches(a.phone, q))
+      : list;
+  }, [apps, search]);
 
   const shownStalls = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -282,7 +335,8 @@ const K3sPanel = () => {
   };
 
   const remove = async (r: Rsvp) => {
-    if (!window.confirm(`Take ${r.name} off the BLEKO guest list?`)) return;
+    const listName = r.event === ATLANTIS ? RSVP_LISTS.atlantis.name : RSVP_LISTS.bleko.name;
+    if (!window.confirm(`Take ${r.name} off the ${listName} guest list?`)) return;
     setBusy(r.id);
     const { error } = await supabase.from("event_rsvps").delete().eq("id", r.id);
     setBusy(null);
@@ -302,13 +356,22 @@ const K3sPanel = () => {
     );
 
   /** The whole list, whatever's typed in the search. */
-  const exportRsvps = () =>
+  const exportRsvps = (id: RsvpList) =>
     downloadCsv(
-      "knots-3rd-space-bleko-rsvps.csv",
+      RSVP_LISTS[id].file,
       ["name", "phone", "instagram", "ref", "rsvp'd (Sydney time)", "checked in (Sydney time)"],
-      [...rsvps]
+      rsvpsOf(id)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((r) => [r.name, localPhone(r.phone), r.instagram ?? "", ticketRef(r.id), sydney(r.created_at), sydney(r.checked_in_at)]),
+    );
+
+  const exportApps = () =>
+    downloadCsv(
+      "knots-3rd-space-unpopular-opinions-presenters.csv",
+      ["name", "phone", "instagram", "topic", "slideshow", "ref", "applied (Sydney time)"],
+      [...apps]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((a) => [a.name, localPhone(a.phone), a.instagram ?? "", a.topic, a.slideshow ? "yes" : "no", ticketRef(a.id), sydney(a.created_at)]),
     );
 
   const exportStalls = () =>
@@ -463,11 +526,11 @@ const K3sPanel = () => {
     );
   };
 
-  const guestList = (
+  const guestList = (id: RsvpList) => (
     <div className="space-y-2">
       {searchBox("Search name, phone, Instagram, ref…")}
       {shownRsvps.length === 0 ? (
-        empty(rsvps.length === 0 ? "Nobody's RSVP'd yet." : "Nobody matches that search.")
+        empty(rsvpsOf(id).length === 0 ? "Nobody's RSVP'd yet." : "Nobody matches that search.")
       ) : (
         <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
           {shownRsvps.map((r) => {
@@ -515,6 +578,61 @@ const K3sPanel = () => {
       )}
     </div>
   );
+
+  const appList = (
+    <div className="space-y-2">
+      {searchBox("Search name, phone, Instagram, topic…")}
+      {shownApps.length === 0 ? (
+        empty(apps.length === 0 ? "Nobody's applied yet." : "Nobody matches that search.")
+      ) : (
+        <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
+          {shownApps.map((a) => (
+            <li key={a.id} className="px-4 py-2.5">
+              <p className="font-body text-[13px] truncate">
+                {a.name}
+                {a.instagram && igLink(a.instagram)}
+              </p>
+              <p className="font-body text-[12px] mt-0.5 whitespace-pre-wrap break-words">{a.topic}</p>
+              <p className="font-body text-[11px] text-muted-foreground truncate mt-0.5">
+                Slideshow: {a.slideshow ? "yes" : "no"} ·{" "}
+                <a href={`tel:${a.phone}`} className="underline underline-offset-2">
+                  {localPhone(a.phone)}
+                </a>{" "}
+                · {sydney(a.created_at)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
+  /** A free RSVP list's heading, numbers and people. */
+  const rsvpSection = (id: RsvpList, title: string, when: string) => {
+    const list = rsvpsOf(id);
+    return (
+      <>
+        <div className="flex items-start justify-between gap-3 pt-2 border-t border-border">
+          <div className="min-w-0">
+            <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+              <ListChecks className="w-3.5 h-3.5 flex-shrink-0" /> {title}
+            </p>
+            <p className="font-body text-[11px] text-muted-foreground mt-0.5">{when}</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => exportRsvps(id)} disabled={list.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label={RSVP_LISTS[id].download}>
+            <Download className="w-4 h-4 mr-1.5" />
+            Download list
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {stat("RSVPs", list.length)}
+          {stat("Checked in", list.filter((r) => r.checked_in_at).length)}
+        </div>
+        {listToggle(id, `Guest list (${list.length})`)}
+        {open === id && guestList(id)}
+      </>
+    );
+  };
 
   const stallList = (
     <div className="space-y-2">
@@ -606,6 +724,8 @@ const K3sPanel = () => {
 
       {ticketSection("art", "pt-1")}
 
+      {rsvpSection("atlantis", "atlantisonajetski listening party · RSVPs", "Fri 18 Dec, 8pm–late · free with an RSVP")}
+
       <div className="flex items-start justify-between gap-3 pt-2 border-t border-border">
         <div className="min-w-0">
           <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
@@ -625,7 +745,7 @@ const K3sPanel = () => {
             knotsss.com/bleko
           </button>
         </div>
-        <Button size="sm" variant="outline" onClick={exportRsvps} disabled={rsvps.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label="Download the BLEKO guest list">
+        <Button size="sm" variant="outline" onClick={() => exportRsvps("bleko")} disabled={rsvps.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label="Download the BLEKO guest list">
           <Download className="w-4 h-4 mr-1.5" />
           Download list
         </Button>
@@ -635,7 +755,7 @@ const K3sPanel = () => {
         {stat("Checked in", inside)}
       </div>
       {listToggle("bleko", `Guest list (${rsvps.length})`)}
-      {open === "bleko" && guestList}
+      {open === "bleko" && guestList("bleko")}
 
       {ticketSection("bleko-tickets", "pt-2 border-t border-border")}
 
@@ -661,6 +781,27 @@ const K3sPanel = () => {
       )}
       {listToggle("stall", `Brands (${validStalls.length})`)}
       {open === "stall" && stallList}
+
+      {ticketSection("opinions", "pt-2 border-t border-border")}
+
+      <div className="flex items-start justify-between gap-3 pt-2 border-t border-border">
+        <div className="min-w-0">
+          <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+            <Mic className="w-3.5 h-3.5 flex-shrink-0" /> Unpopular Opinions Night · presenters
+          </p>
+          <p className="font-body text-[11px] text-muted-foreground mt-0.5">Applications from "Be a presenter" on the page</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={exportApps} disabled={apps.length === 0} className="h-9 max-sm:h-10 flex-shrink-0" aria-label="Download the presenter applications">
+          <Download className="w-4 h-4 mr-1.5" />
+          Download list
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {stat("Applied", apps.length)}
+        {stat("With a slideshow", apps.filter((a) => a.slideshow).length)}
+      </div>
+      {listToggle("presenters", `Applications (${apps.length})`)}
+      {open === "presenters" && appList}
 
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">

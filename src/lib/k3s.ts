@@ -3,8 +3,9 @@
  * day (as on the schedule poster), and the three things the page takes care of,
  * all through supabase/functions/k3s-tickets: $10 tickets for the Paint & Sip
  * Art Exhibition (one covers the day and the night), stalls brands can book at
- * the Local Brands Market, and the BLEKO Takeover: free for anyone on its RSVP
- * list, which closes at 4pm that day ("Guest list full"), then $15 tickets.
+ * the Local Brands Market, the BLEKO Takeover (free for anyone on its RSVP
+ * list, which closes at 4pm that day ("Guest list full"), then $15 tickets), and
+ * Unpopular Opinions Night ($9 online until it starts, $15 at the door).
  * Ticket holders, stalls and the list are all in the dashboard. Everything else
  * is free and open.
  *
@@ -23,22 +24,25 @@ export const K3S = {
   instagram: "knots.raw",
   /** When the BLEKO night's free RSVPs close (the function's time); then it's $15 tickets. */
   blekoRsvpBy: "4pm on Sat 19 Dec",
+  /** Unpopular Opinions Night: tickets online until it starts (the function's time), then at the door for this. */
+  opinionsOnlineUntil: "6pm on the night",
+  opinionsDoorPrice: 15,
 } as const;
 
 /**
- * Entry sold on the page: the art exhibition (one ticket for the day and the night), and the
- * BLEKO night once its free RSVPs close.
+ * Entry sold on the page: the art exhibition (one ticket for the day and the night), the
+ * BLEKO night once its free RSVPs close, and Unpopular Opinions Night.
  */
-export type TicketId = "art" | "bleko-tickets";
+export type TicketId = "art" | "bleko-tickets" | "opinions";
 
 /** What's for sale: tickets, and brand stalls at the market. */
 export type ProductId = TicketId | "stall";
 
 /** Shown until the server says otherwise (it decides the real prices). */
-export const PRICES: Record<ProductId, number> = { art: 10, "bleko-tickets": 15, stall: 75 };
+export const PRICES: Record<ProductId, number> = { art: 10, "bleko-tickets": 15, stall: 75, opinions: 9 };
 
 /** Free-entry nights with an RSVP list. */
-export type RsvpId = "bleko";
+export type RsvpId = "bleko" | "atlantis";
 
 export interface K3sEvent {
   slot: "day" | "sunset" | "night";
@@ -48,12 +52,21 @@ export interface K3sEvent {
   blurb?: string;
   /** e.g. "12pm–6pm". Leave out until it's known: the page just says Day, Sunset or Night. */
   time?: string;
-  /** Free and open, free with an RSVP (the BLEKO night), or with the day's ticket (the art exhibition). */
+  /**
+   * Free and open, free with an RSVP (the BLEKO night), or a ticket: the day's (the art exhibition)
+   * or, with `tickets`, its own (Unpopular Opinions Night).
+   */
   entry: "free" | "rsvp" | "ticket";
   /** Brands can book a stall for this one. */
   stalls?: boolean;
-  /** Tickets for this session, sold on the page: for the BLEKO night, once its RSVPs close. */
+  /** Tickets for this session, sold on the page: the BLEKO night's once its RSVPs close, and Unpopular Opinions Night's. */
   tickets?: TicketId;
+  /** With the day's ticket: what the ticket is for, on its tag ("$10 art exhibition"; "$10 entry" without). */
+  paidFor?: string;
+  /** Part of a ticketed session that's free anyway, tagged "<it> free" (the listening party). */
+  alsoFree?: string;
+  /** Its free RSVP list: the BLEKO night's, or the listening party's. */
+  rsvp?: RsvpId;
 }
 
 /** What the page calls each part of the day, in the order they happen. */
@@ -66,6 +79,8 @@ export interface K3sDay {
   title: string;
   /** Tickets sold on the page, good for the whole day (day and night): which ones. */
   tickets?: TicketId;
+  /** What one ticket covers, under the day's name ("{price}" becomes the price). */
+  ticketNote?: string;
   /**
    * Its place on the page, for links straight to it: knotsss.com/knots-3rd-space#bleko (and the
    * short knotsss.com/bleko, its own route) open the page on this day's card.
@@ -81,10 +96,14 @@ export const DAYS: K3sDay[] = [
     date: "2026-12-18",
     title: "Paint & Sip Art Exhibition",
     tickets: "art",
+    ticketNote:
+      "One {price} ticket covers the paint & sip and the art exhibition, whichever you buy it for. The atlantisonajetski listening party after (8pm–late) is free: just RSVP below.",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "ticket" },
-      { slot: "night", time: "6pm–10pm", title: "Art exhibition · atlantisonajetski listening party", entry: "ticket" },
+      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "ticket", paidFor: "paint & sip" },
+      { slot: "sunset", time: "6pm–8pm", title: "Art exhibition", entry: "ticket", paidFor: "art exhibition" },
+      // Its own thing: free with an RSVP, not part of the day's ticket.
+      { slot: "night", time: "8pm–Late", title: "atlantisonajetski listening party", entry: "rsvp", rsvp: "atlantis" },
     ],
   },
   {
@@ -94,7 +113,7 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", time: "12pm–8pm", title: "Art · clothing · open DJ", entry: "free" },
-      { slot: "night", time: "8pm–2am", title: "DJs · performances · drinks", blurb: "$15 tickets at the door.", entry: "rsvp", tickets: "bleko-tickets" },
+      { slot: "night", time: "8pm–2am", title: "DJs · performances · drinks", blurb: "$15 tickets at the door.", entry: "rsvp", rsvp: "bleko", tickets: "bleko-tickets" },
     ],
   },
   {
@@ -103,7 +122,7 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", time: "12pm–4pm", title: "Vintage & local brand stalls · DJs", entry: "free", stalls: true },
-      { slot: "night", time: "6pm–12am", title: "Unpopular Opinions Night", blurb: "Hosted by Daniel Ngabz", entry: "free" },
+      { slot: "night", time: "6pm–12am", title: "Unpopular Opinions Night", blurb: "Hosted by Daniel Ngabz", entry: "ticket", tickets: "opinions" },
     ],
   },
 ];
@@ -129,6 +148,29 @@ export interface K3sAvailability {
   products: Partial<Record<ProductId, ProductState>>;
   /** Whether each RSVP list is taking names. Never how many are on it. */
   rsvp?: Partial<Record<RsvpId, { status: "open" | "full" | "closed" }>>;
+  /** Calls for presenters ("Be a presenter"): whether applications are open. */
+  apply?: Partial<Record<CallId, { status: "open" | "closed" }>>;
+}
+
+/** Nights that take applications to present: Unpopular Opinions Night. */
+export type CallId = "opinions";
+
+/** Whether a night takes presenter applications right now: waiting, off (unreachable or too old an answer), open or closed. */
+export function applyState(availability: K3sAvailability | null, failed: boolean, id: CallId): "loading" | "unavailable" | "open" | "closed" {
+  const c = availability?.apply?.[id];
+  if (c) return c.status;
+  return failed || availability ? "unavailable" : "loading";
+}
+
+/** A presenter application, as the server took it. */
+export interface K3sApplication {
+  event: CallId;
+  ref: string;
+  name: string;
+  phone: string;
+  instagram: string;
+  topic: string;
+  slideshow: boolean;
 }
 
 export type SaleState = "loading" | "unavailable" | "on-sale" | "sold-out" | "closed" | "soon";
@@ -193,7 +235,7 @@ function keptList<T extends { ref: string }>(key: string, valid: (x: T) => boole
   return { read, save };
 }
 
-const bookings = keptList<K3sBooking>("knots-3rd-space-bookings", (b) => (["stall", "art", "bleko-tickets"] as string[]).includes(b.product));
+const bookings = keptList<K3sBooking>("knots-3rd-space-bookings", (b) => Object.keys(PRICES).includes(b.product));
 export const savedBookings = bookings.read;
 export const saveBooking = bookings.save;
 
@@ -207,6 +249,6 @@ export interface K3sRsvp {
   instagram: string;
 }
 
-const rsvps = keptList<K3sRsvp>("knots-3rd-space-rsvps", (r) => r.event === "bleko" && typeof r.name === "string");
+const rsvps = keptList<K3sRsvp>("knots-3rd-space-rsvps", (r) => (r.event === "bleko" || r.event === "atlantis") && typeof r.name === "string");
 export const savedRsvps = rsvps.read;
 export const saveRsvp = rsvps.save;

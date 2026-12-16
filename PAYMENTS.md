@@ -236,6 +236,16 @@ NYE page, and has its own HTML (title, description, link preview
   RSVP button on screen, and its own link preview ("BLEKO Takeover · RSVP");
   knotsss.com/knots-3rd-space#bleko does the same. The dashboard's BLEKO
   section has it to copy.
+- **The atlantisonajetski listening party (Fri 18th, 8pm–late) is its own
+  session, free with an RSVP**, like the BLEKO night: its own list
+  (`"atlantis"`), open until 2am. The paint & sip (12pm–6pm) and the art
+  exhibition (6pm–8pm) that day still need the $10 ticket; the card says so.
+- **Unpopular Opinions Night (Sun 20th, 6pm–12am):** $9 tickets on the page
+  (product `opinions`, no limit, up to 10 per order) until 6pm when it starts;
+  after that the card says $15 at the door. Its **Be a presenter** form takes
+  a name, number, Instagram, topic and whether they'll have a slideshow (there's
+  a projector), into `presenter_applications` (one per number; applying again
+  updates it), until 6pm on the night (`"opinions-presenters"` closes it early).
 - **Brand stalls** at the Local Brands Market on the 20th are paid for in
   Stripe's form on the page (Apple Pay included): $75 each, 10 in all, one per
   booking; Stripe asks for the brand name, its Instagram and a phone number.

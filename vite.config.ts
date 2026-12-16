@@ -97,7 +97,7 @@ const k3sPage = () =>
     dir: "knots-3rd-space",
     title: "Knots 3rd Space — 83 Oxford St, Sydney · 18–24 Dec",
     description:
-      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026: a paint & sip art exhibition ($10 entry covers the day and night), the BLEKO Takeover (free with an RSVP by 4pm on the day, then $15) and a local brands market.",
+      "A week of art, music and local brands at 83 Oxford St, Sydney, 18–24 December 2026: a paint & sip art exhibition ($10), the atlantisonajetski listening party (free with an RSVP), the BLEKO Takeover (free with an RSVP by 4pm on the day, then $15), a local brands market and Unpopular Opinions Night ($9 online, $15 at the door).",
     image: "og.png",
     background: "#271c15",
   });
