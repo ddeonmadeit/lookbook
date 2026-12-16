@@ -1,8 +1,9 @@
 /**
  * Knots 3rd Space: 83 Oxford St, Sydney, 18–24 December 2026. What's on each
  * day (as on the schedule poster), and the three things the page takes care of,
- * all through supabase/functions/k3s-tickets: $10 tickets for the paint & sip
- * (the art exhibition around it is free), stalls brands can book at
+ * all through supabase/functions/k3s-tickets: $10 day tickets for the Paint & Sip
+ * Art Exhibition (one covers both sessions, the art exhibition and the paint &
+ * sip), stalls brands can book at
  * the Local Brands Market, the BLEKO Takeover (free for anyone on its RSVP
  * list, which closes at 4pm that day ("Guest list full"), then $15 tickets), and
  * Unpopular Opinions Night ($9 online until it starts, $15 at the door).
@@ -30,7 +31,7 @@ export const K3S = {
 } as const;
 
 /**
- * Entry sold on the page: the art exhibition (one ticket for the day and the night), the
+ * Entry sold on the page: the art exhibition (one day ticket for both its sessions), the
  * BLEKO night once its free RSVPs close, and Unpopular Opinions Night.
  */
 export type TicketId = "art" | "bleko-tickets" | "opinions";
@@ -61,10 +62,11 @@ export interface K3sEvent {
   stalls?: boolean;
   /** Tickets for this session, sold on the page: the BLEKO night's once its RSVPs close, and Unpopular Opinions Night's. */
   tickets?: TicketId;
-  /** With the day's ticket: what the ticket is for, on its tag ("$10 art exhibition"; "$10 entry" without). */
-  paidFor?: string;
-  /** Part of a ticketed session that's free anyway, tagged "<it> free" (the listening party). */
-  alsoFree?: string;
+  /**
+   * With the day's ticket: its tag, "{price}" becoming the price ("{price} day ticket",
+   * "Same {price} ticket"). Without one: "$10 entry".
+   */
+  tag?: string;
   /** Its free RSVP list: the BLEKO night's, or the listening party's. */
   rsvp?: RsvpId;
 }
@@ -97,11 +99,12 @@ export const DAYS: K3sDay[] = [
     title: "Paint & Sip Art Exhibition",
     tickets: "art",
     ticketNote:
-      "{price} tickets are for the paint & sip (5pm–8pm). The rest of the day is free: live art, live music and the art exhibition from 12pm, and the atlantisonajetski listening party from 8pm (just RSVP below).",
+      "One {price} day ticket covers both sessions: live art, live music and the art exhibition (12pm–5pm), then the paint & sip (5pm–8pm). The atlantisonajetski listening party after (8pm–late) is free: just RSVP below.",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–5pm", title: "Live art · live music · art exhibition", entry: "free" },
-      { slot: "sunset", time: "5pm–8pm", title: "Paint & sip", entry: "ticket", paidFor: "paint & sip" },
+      // One ticket for both: bought for either, it's good for the other.
+      { slot: "day", time: "12pm–5pm", title: "Live art · live music · art exhibition", entry: "ticket", tag: "{price} day ticket" },
+      { slot: "sunset", time: "5pm–8pm", title: "Paint & sip", entry: "ticket", tag: "Same {price} ticket" },
       // Its own thing: free with an RSVP, not part of the day's ticket.
       { slot: "night", time: "8pm–Late", title: "atlantisonajetski listening party", entry: "rsvp", rsvp: "atlantis" },
     ],

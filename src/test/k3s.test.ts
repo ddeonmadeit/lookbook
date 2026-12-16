@@ -60,13 +60,18 @@ describe("Knots 3rd Space", () => {
     }
   });
 
-  it("sells tickets for the art exhibition ($10, one for the day and the night) and Unpopular Opinions Night ($9); the BLEKO night takes RSVPs; the rest is free", () => {
+  it("sells day tickets for the art exhibition ($10, one covers both sessions) and Unpopular Opinions Night ($9); the BLEKO night takes RSVPs; the rest is free", () => {
     const events = DAYS.flatMap((d) => d.events.map((e) => ({ ...e, date: d.date, ticket: e.tickets ?? d.tickets })));
     // Both sessions on the 18th are in with the day's ticket; Unpopular Opinions Night has its own. All sold on the page.
     expect(events.filter((e) => e.entry === "ticket").map((e) => `${e.date} ${e.slot}: ${e.ticket}`)).toEqual([
+      "2026-12-18 day: art",
       "2026-12-18 sunset: art",
       "2026-12-20 night: opinions",
     ]);
+    // One ticket for both of the 18th's sessions, and their tags say so.
+    const fri = DAYS.find((d) => d.date === "2026-12-18");
+    expect(fri?.events.filter((e) => e.entry === "ticket").map((e) => e.tag)).toEqual(["{price} day ticket", "Same {price} ticket"]);
+    expect(fri?.ticketNote).toMatch(/^One \{price\} day ticket covers both sessions: .*\(12pm–5pm\), then the paint & sip \(5pm–8pm\)\. The atlantisonajetski listening party after \(8pm–late\) is free/);
     expect(DAYS.filter((d) => d.tickets).map((d) => [d.date, d.tickets])).toEqual([["2026-12-18", "art"]]);
     expect(PRICES.art).toBe(10);
     expect(PRICES.opinions).toBe(9);
@@ -75,7 +80,7 @@ describe("Knots 3rd Space", () => {
     // Free with an RSVP: the listening party (its own thing, 8pm–late) and the BLEKO night.
     const rsvp = events.filter((e) => e.entry === "rsvp").map((e) => `${e.date} ${e.slot}: ${e.rsvp}`);
     expect(rsvp).toEqual(["2026-12-18 night: atlantis", "2026-12-19 night: bleko"]);
-    expect(events.filter((e) => e.entry === "free").map((e) => `${e.date} ${e.slot}`)).toEqual(["2026-12-18 day", "2026-12-19 day", "2026-12-20 day"]);
+    expect(events.filter((e) => e.entry === "free").map((e) => `${e.date} ${e.slot}`)).toEqual(["2026-12-19 day", "2026-12-20 day"]);
     // The only tickets the schedule's words mention are the BLEKO night's, at the door.
     const words = DAYS.flatMap((d) => [d.title, ...d.events.flatMap((e) => [e.title, e.blurb ?? ""])]).join(" ");
     expect(words.match(/ticket/gi)).toHaveLength(1);

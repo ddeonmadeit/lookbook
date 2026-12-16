@@ -38,12 +38,12 @@ const TICKET_SALES: Record<
 > = {
   art: {
     event: "k3s-2026-art",
-    title: "Paint & sip · tickets",
-    when: "Fri 18 Dec, 5pm–8pm · $10 (the art exhibition before it is free)",
+    title: "Paint & Sip Art Exhibition · tickets",
+    when: "Fri 18 Dec, 12pm–8pm · $10, one ticket covers the art exhibition and the paint & sip",
     size: 200,
-    file: "knots-3rd-space-paint-and-sip-tickets.csv",
-    download: "Download the paint & sip ticket list",
-    off: "paint & sip ticket sales",
+    file: "knots-3rd-space-art-exhibition-tickets.csv",
+    download: "Download the art exhibition ticket list",
+    off: "art exhibition ticket sales",
   },
   "bleko-tickets": {
     event: "k3s-2026-bleko-tickets",

@@ -115,7 +115,7 @@ function Paper() {
 
 /** What the payment sheet says for each kind of ticket. */
 const SHEETS: Record<TicketId, { title: string; when: string }> = {
-  art: { title: "Paint & sip · Fri 18 Dec", when: "5pm–8pm" },
+  art: { title: "Art exhibition · Fri 18 Dec", when: "both sessions, 12pm–8pm" },
   "bleko-tickets": { title: "BLEKO Takeover · Sat 19 Dec", when: "8pm–2am" },
   opinions: { title: "Unpopular Opinions · Sun 20 Dec", when: "6pm–12am" },
 };
@@ -244,7 +244,7 @@ function TicketStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean })
         </div>
       </dl>
       <p className="k3s-stub-note">
-        {booking.product === "art" ? "For the paint & sip, 5pm–8pm. " : ""}Show this screen or give your name at the door.
+        {booking.product === "art" ? "Good for both sessions, 12pm–8pm: the art exhibition and the paint & sip. " : ""}Show this screen or give your name at the door.
       </p>
     </div>
   );
@@ -983,12 +983,9 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       ) : e.entry === "ticket" && e.tickets === "opinions" ? (
         opinionsBlock
       ) : e.entry === "ticket" ? (
-        <div className="k3s-tags">
-          <p className="k3s-tag is-paid">
-            {dollars(priceOf(availability, day.tickets ?? "art"))} {e.paidFor ?? "entry"}
-          </p>
-          {e.alsoFree && <p className="k3s-tag">{e.alsoFree} free</p>}
-        </div>
+        <p className="k3s-tag is-paid">
+          {(e.tag ?? "{price} entry").replace("{price}", dollars(priceOf(availability, day.tickets ?? "art")))}
+        </p>
       ) : (
         <p className="k3s-tag">Free entry</p>
       )}
@@ -1382,8 +1379,6 @@ const STYLE = `
   .k3s-tick.is-on { border-color: var(--bone); background: rgba(239,232,220,0.08); }
   .k3s-tick input { width: 18px; height: 18px; margin: 0; accent-color: #efe8dc; }
   .k3s-tick:has(input:focus-visible) { outline: 2px solid var(--bone); outline-offset: 2px; }
-  .k3s-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .k3s-tags .k3s-tag { margin: 0; }
   .k3s-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 
   @keyframes k3sUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
