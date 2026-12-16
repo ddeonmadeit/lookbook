@@ -1,8 +1,8 @@
 /**
  * Knots 3rd Space: 83 Oxford St, Sydney, 18–24 December 2026. What's on each
  * day (as on the schedule poster), and the three things the page takes care of,
- * all through supabase/functions/k3s-tickets: $10 tickets for the Paint & Sip
- * Art Exhibition (one covers the day and the night), stalls brands can book at
+ * all through supabase/functions/k3s-tickets: $10 tickets for the paint & sip
+ * (the art exhibition around it is free), stalls brands can book at
  * the Local Brands Market, the BLEKO Takeover (free for anyone on its RSVP
  * list, which closes at 4pm that day ("Guest list full"), then $15 tickets), and
  * Unpopular Opinions Night ($9 online until it starts, $15 at the door).
@@ -97,10 +97,10 @@ export const DAYS: K3sDay[] = [
     title: "Paint & Sip Art Exhibition",
     tickets: "art",
     ticketNote:
-      "One {price} ticket covers the art exhibition and the paint & sip, whichever you buy it for. The atlantisonajetski listening party after (8pm–late) is free: just RSVP below.",
+      "{price} tickets are for the paint & sip (5pm–8pm). The rest of the day is free: live art, live music and the art exhibition from 12pm, and the atlantisonajetski listening party from 8pm (just RSVP below).",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–5pm", title: "Live art · live music · art exhibition", entry: "ticket" },
+      { slot: "day", time: "12pm–5pm", title: "Live art · live music · art exhibition", entry: "free" },
       { slot: "sunset", time: "5pm–8pm", title: "Paint & sip", entry: "ticket", paidFor: "paint & sip" },
       // Its own thing: free with an RSVP, not part of the day's ticket.
       { slot: "night", time: "8pm–Late", title: "atlantisonajetski listening party", entry: "rsvp", rsvp: "atlantis" },
