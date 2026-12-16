@@ -238,8 +238,8 @@ NYE page, and has its own HTML (title, description, link preview
   section has it to copy.
 - **The atlantisonajetski listening party (Fri 18th, 8pm–late) is its own
   session, free with an RSVP**, like the BLEKO night: its own list
-  (`"atlantis"`), open until 2am. The paint & sip (12pm–6pm) and the art
-  exhibition (6pm–8pm) that day still need the $10 ticket; the card says so.
+  (`"atlantis"`), open until 2am. Live art, live music and the art exhibition
+  (12pm–5pm) and the paint & sip (5pm–8pm) that day need the $10 ticket; the card says so.
 - **Unpopular Opinions Night (Sun 20th, 6pm–12am):** $9 tickets on the page
   (product `opinions`, no limit, up to 10 per order) until 6pm when it starts;
   after that the card says $15 at the door. Its **Be a presenter** form takes

@@ -39,7 +39,7 @@ const TICKET_SALES: Record<
   art: {
     event: "k3s-2026-art",
     title: "Paint & Sip Art Exhibition · tickets",
-    when: "Fri 18 Dec, 12pm–8pm · $10, one ticket for the paint & sip and the art exhibition",
+    when: "Fri 18 Dec, 12pm–8pm · $10, one ticket for the art exhibition (12pm–5pm) and the paint & sip (5pm–8pm)",
     size: 200,
     file: "knots-3rd-space-art-exhibition-tickets.csv",
     download: "Download the art exhibition ticket list",
