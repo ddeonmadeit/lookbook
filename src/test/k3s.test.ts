@@ -45,7 +45,7 @@ describe("Knots 3rd Space", () => {
 
   it("has the schedule's sessions and times", () => {
     expect(DAYS.map((d) => d.events.map((e) => `${e.slot} ${e.time}: ${e.title}${e.blurb ? ` (${e.blurb})` : ""}`))).toEqual([
-      ["day 12pm–6pm: Live art · curated sounds · paint & sip", "sunset 6pm–8pm: Art exhibition", "night 8pm–Late: atlantisonajetski listening party"],
+      ["day 12pm–5pm: Live art · live music · art exhibition", "sunset 5pm–8pm: Paint & sip", "night 8pm–Late: atlantisonajetski listening party"],
       ["day 12pm–8pm: Art · clothing · open DJ", "night 8pm–2am: DJs · performances · drinks ($15 tickets at the door.)"],
       ["day 12pm–4pm: Vintage & local brand stalls · DJs", "night 6pm–12am: Unpopular Opinions Night (Hosted by Daniel Ngabz)"],
     ]);

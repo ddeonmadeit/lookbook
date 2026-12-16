@@ -97,11 +97,11 @@ export const DAYS: K3sDay[] = [
     title: "Paint & Sip Art Exhibition",
     tickets: "art",
     ticketNote:
-      "One {price} ticket covers the paint & sip and the art exhibition, whichever you buy it for. The atlantisonajetski listening party after (8pm–late) is free: just RSVP below.",
+      "One {price} ticket covers the art exhibition and the paint & sip, whichever you buy it for. The atlantisonajetski listening party after (8pm–late) is free: just RSVP below.",
     flyer: null,
     events: [
-      { slot: "day", time: "12pm–6pm", title: "Live art · curated sounds · paint & sip", entry: "ticket", paidFor: "paint & sip" },
-      { slot: "sunset", time: "6pm–8pm", title: "Art exhibition", entry: "ticket", paidFor: "art exhibition" },
+      { slot: "day", time: "12pm–5pm", title: "Live art · live music · art exhibition", entry: "ticket" },
+      { slot: "sunset", time: "5pm–8pm", title: "Paint & sip", entry: "ticket", paidFor: "paint & sip" },
       // Its own thing: free with an RSVP, not part of the day's ticket.
       { slot: "night", time: "8pm–Late", title: "atlantisonajetski listening party", entry: "rsvp", rsvp: "atlantis" },
     ],
