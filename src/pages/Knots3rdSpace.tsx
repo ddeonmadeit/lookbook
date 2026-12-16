@@ -115,7 +115,7 @@ function Paper() {
 
 /** What the payment sheet says for each kind of ticket. */
 const SHEETS: Record<TicketId, { title: string; when: string }> = {
-  art: { title: "Art exhibition · Fri 18 Dec", when: "day and night" },
+  art: { title: "Paint & sip · Fri 18 Dec", when: "5pm–8pm" },
   "bleko-tickets": { title: "BLEKO Takeover · Sat 19 Dec", when: "8pm–2am" },
   opinions: { title: "Unpopular Opinions · Sun 20 Dec", when: "6pm–12am" },
 };
@@ -244,7 +244,7 @@ function TicketStub({ booking, fresh }: { booking: K3sBooking; fresh: boolean })
         </div>
       </dl>
       <p className="k3s-stub-note">
-        {booking.product === "art" ? "Good for the day and the night. " : ""}Show this screen or give your name at the door.
+        {booking.product === "art" ? "For the paint & sip, 5pm–8pm. " : ""}Show this screen or give your name at the door.
       </p>
     </div>
   );

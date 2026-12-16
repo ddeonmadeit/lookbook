@@ -1,7 +1,7 @@
 // Knots 3rd Space (83 Oxford St, Sydney, 18–24 Dec 2026), on
 // knotsss.com/knots-3rd-space:
-//   • tickets for the Paint & Sip Art Exhibition (18 Dec): $10, and one ticket
-//     covers the day and the night,
+//   • tickets for the paint & sip (18 Dec, 5pm–8pm): $10 (product "art", from when
+//     it covered the whole art exhibition; the exhibition itself is free now),
 //   • stalls at the Local Brands Market (20 Dec), for brands to book and pay for,
 //   • the BLEKO Takeover (night of 19 Dec): free for anyone who puts their name and
 //     number down by 4pm that day (the dashboard keeps the list, table
@@ -46,20 +46,20 @@ const PRODUCTS = {
     id: "art",
     event: "k3s-2026-art",
     /** On Stripe's form and the buyer's receipt. */
-    item: "Paint & Sip Art Exhibition — entry, day & night",
-    details: `${VENUE} · Fri 18 Dec 2026, 12pm–10pm · one ticket covers the day and the night`,
+    item: "Paint & sip — entry",
+    details: `${VENUE} · Fri 18 Dec 2026, 5pm–8pm`,
     price: 10,
     capacity: 200,
     /** Up to 10 at once, for a group. */
     maxPerOrder: 10,
     salesStart: null,
     onSaleFrom: null,
-    /** Sales close when the night ends (day 12pm–6pm, night 6pm–10pm). */
-    salesEnd: "2026-12-18T22:00:00+11:00",
-    /** Card statements read "KNOTS* ART EXHIBITION". */
-    descriptor: "ART EXHIBITION",
+    /** Sales close when the paint & sip ends (5pm–8pm). */
+    salesEnd: "2026-12-18T20:00:00+11:00",
+    /** Card statements read "KNOTS* PAINT AND SIP". */
+    descriptor: "PAINT AND SIP",
     /** The order's note, and (with how many) the payment's description. */
-    label: "Art exhibition ticket",
+    label: "Paint & sip ticket",
     doorPrice: null,
     stall: false,
   },
