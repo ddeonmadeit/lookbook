@@ -208,11 +208,13 @@ NYE page, and has its own HTML (title, description, link preview
   Sunset / Night), entry and flyers (`flyer: null` leaves the card without
   one; drop the image in `src/assets/k3s/` and import it).
 - **Art exhibition tickets (Fri 18th)** are bought on the page, in Stripe's
-  form (Apple Pay included): $10 each, and one ticket covers the day and the
-  night (the card says so under the day's name; its sessions are
-  `entry: "ticket"` and the day has `tickets: "art"`). Up to 10 in one go,
-  200 in all (never shown), and sales close at 10pm on the 18th when the night
-  ends. Stripe asks for a name and email; the buyer sees "You're in" with their
+  form (Apple Pay included): $10 each, and one day ticket covers both
+  sessions: live art, live music and the art exhibition (12pm–5pm), then the
+  paint & sip (5pm–8pm). The card says so under the day's name, and the two
+  sessions are tagged "$10 day ticket" and "Same $10 ticket" (they're
+  `entry: "ticket"` with a `tag`, and the day has `tickets: "art"`). Up to 10
+  in one go, 200 in all (never shown), and sales close at 8pm on the 18th when
+  the paint & sip ends. Stripe asks for a name and email; the buyer sees "You're in" with their
   ref, kept on their phone, to show at the door.
 - **The BLEKO Takeover night (Sat 19th) is free with an RSVP until 4pm that
   day; after that it's $15 tickets.** The RSVP button opens a
@@ -238,9 +240,8 @@ NYE page, and has its own HTML (title, description, link preview
   section has it to copy.
 - **The atlantisonajetski listening party (Fri 18th, 8pm–late) is its own
   session, free with an RSVP**, like the BLEKO night: its own list
-  (`"atlantis"`), open until 2am. Live art, live music and the art exhibition
-  (12pm–5pm) are free too; only the paint & sip (5pm–8pm) needs the $10 ticket
-  (product `art`, on sale until 8pm); the card says so.
+  (`"atlantis"`), open until 2am. It isn't part of the day's $10 ticket (that
+  covers 12pm–8pm, product `art`); the card says so.
 - **Unpopular Opinions Night (Sun 20th, 6pm–12am):** $9 tickets on the page
   (product `opinions`, no limit, up to 10 per order) until 6pm when it starts;
   after that the card says $15 at the door. Its **Be a presenter** form takes
