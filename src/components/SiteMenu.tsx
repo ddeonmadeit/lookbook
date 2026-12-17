@@ -20,7 +20,7 @@ const PAGES: Array<{ id: SitePage; to: string; label: string; storeOnly?: boolea
 
 /** Which menu item an address is (product pages and checkout count as the store). */
 function pageAt(path: string): SitePage | null {
-  if (/^\/(knots-3rd-space|bleko)\/?$/.test(path)) return "3rd-space";
+  if (/^\/(knots-3rd-space|bleko|opinions)\/?$/.test(path)) return "3rd-space";
   if (/^\/about\/?$/.test(path)) return "about";
   if (/^\/contact\/?$/.test(path)) return "contact";
   if (path === "/" || /^\/(product|checkout)(\/|$)/.test(path)) return "store";

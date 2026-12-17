@@ -34,7 +34,7 @@ type TicketKind = "art" | "bleko-tickets" | "opinions";
 const TICKET_KINDS: TicketKind[] = ["art", "bleko-tickets", "opinions"];
 const TICKET_SALES: Record<
   TicketKind,
-  { event: string; title: string; when: string; size: number | null; file: string; download: string; off: string }
+  { event: string; title: string; when: string; size: number | null; file: string; download: string; off: string; link?: string }
 > = {
   art: {
     event: "k3s-2026-art",
@@ -62,6 +62,8 @@ const TICKET_SALES: Record<
     file: "knots-3rd-space-unpopular-opinions-tickets.csv",
     download: "Download the Unpopular Opinions ticket list",
     off: "Unpopular Opinions ticket sales",
+    // Its short link, straight to the night on the page.
+    link: "https://knotsss.com/opinions",
   },
 };
 const noTickets = (): Record<TicketKind, Order[]> => ({ art: [], "bleko-tickets": [], opinions: [] });
@@ -489,6 +491,20 @@ const K3sPanel = () => {
               <Ticket className="w-3.5 h-3.5 flex-shrink-0" /> {t.title}
             </p>
             <p className="font-body text-[11px] text-muted-foreground mt-0.5">{t.when}</p>
+            {t.link && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await copyText(t.link!)) toast.success("Link copied", { description: t.link });
+                  else toast(t.link!);
+                }}
+                className="mt-1 inline-flex items-center gap-1 font-body text-[11px] text-muted-foreground underline underline-offset-2 max-sm:py-1.5"
+                aria-label={`Copy the ${t.title.replace(" · tickets", "")} link`}
+              >
+                <Copy className="w-3 h-3 flex-shrink-0" />
+                {t.link.replace("https://", "")}
+              </button>
+            )}
           </div>
           <Button
             size="sm"

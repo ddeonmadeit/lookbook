@@ -11,6 +11,7 @@ import { paperGrainPixels } from "@/lib/paperGrain";
 import { dollars } from "@/lib/nye";
 import {
   DAYS,
+  linkTarget,
   K3S,
   SLOTS,
   type K3sAvailability,
@@ -474,7 +475,8 @@ function PresenterForm({ onDone }: { onDone: (application: K3sApplication, updat
  * are paid for right here, in Stripe's form; the BLEKO night is free with an
  * RSVP; everything else is free and open.
  *
- * `focus` (knotsss.com/bleko), or #bleko in the address, opens it on that day's card.
+ * `focus` (knotsss.com/bleko, knotsss.com/opinions), or #bleko / #opinions in the address, opens it on
+ * that day's card or that session.
  */
 const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   const [availability, setAvailability] = useState<K3sAvailability | null>(null);
@@ -505,10 +507,12 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   // itself, which is smoother on phones (the rest of the site scrolls inside a fixed box).
   useEffect(() => {
     const prevTitle = document.title;
-    const day = DAYS.find((d) => d.anchor && d.anchor === focus);
-    document.title = day
-      ? `${day.title}${day.events.some((e) => e.entry === "rsvp") ? " · RSVP" : ""} — ${K3S.name}`
-      : `${K3S.name} — ${K3S.venue} · ${K3S.datesShort}`;
+    const target = focus ? linkTarget(focus) : null;
+    document.title = target?.event
+      ? `${target.event.title} — ${K3S.name}`
+      : target
+        ? `${target.day.title}${target.day.events.some((e) => e.entry === "rsvp") ? " · RSVP" : ""} — ${K3S.name}`
+        : `${K3S.name} — ${K3S.venue} · ${K3S.datesShort}`;
     const theme = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const prevTheme = theme?.content;
     if (theme) theme.content = BROWN;
@@ -522,27 +526,39 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
     };
   }, [focus]);
 
-  // A link straight to a day (knotsss.com/bleko, or #bleko): bring its card into view and light it up.
+  // A link straight to a day (knotsss.com/bleko, or #bleko) or a session (knotsss.com/opinions, or
+  // #opinions): bring it into view and light it up. Once the page knows what's on (what's on sale
+  // changes the size of the cards above it, e.g. BLEKO's tickets once its RSVPs close) and the
+  // fonts are in, so the spot it lands on stays put; or after 3s if the answer's slow.
+  const known = availability !== null || failed;
+  const jumped = useRef(false);
   useEffect(() => {
     const anchor = focus ?? decodeURIComponent(window.location.hash.slice(1));
-    if (!anchor || !DAYS.some((d) => d.anchor === anchor)) return;
+    if (jumped.current || !anchor || !linkTarget(anchor)) return;
     let stopped = false;
     const timers: number[] = [];
     const go = () => {
-      const card = document.getElementById(anchor);
-      if (stopped || !card) return;
+      const target = document.getElementById(anchor);
+      if (stopped || jumped.current || !target) return;
+      jumped.current = true;
       const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      card.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      target.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
       setLit(anchor);
-      timers.push(window.setTimeout(() => !stopped && setLit(null), 2400));
     };
-    // Once the fonts are in, so the card is where it'll stay.
-    timers.push(window.setTimeout(() => (document.fonts?.ready ?? Promise.resolve()).then(go), 50));
+    const start = () => timers.push(window.setTimeout(() => (document.fonts?.ready ?? Promise.resolve()).then(go), 50));
+    if (known) start();
+    else timers.push(window.setTimeout(start, 3000));
     return () => {
       stopped = true;
       timers.forEach((t) => window.clearTimeout(t));
     };
-  }, [focus]);
+  }, [focus, known]);
+  // …and the glow settles after a moment.
+  useEffect(() => {
+    if (!lit) return;
+    const t = window.setTimeout(() => setLit(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [lit]);
 
   const refresh = useCallback(async () => {
     const { data, error } = await k3s<K3sAvailability>({ action: "availability" });
@@ -966,7 +982,7 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   );
 
   const eventRow = (e: K3sEvent, day: K3sDay) => (
-    <section key={`${e.slot}-${e.title}`} className={`k3s-event is-${e.slot}`}>
+    <section key={`${e.slot}-${e.title}`} id={e.anchor} className={`k3s-event is-${e.slot}${e.anchor && lit === e.anchor ? " is-lit" : ""}`}>
       <p className="k3s-slot">
         <span className="k3s-slot-dot" aria-hidden />
         {SLOTS[e.slot]}
@@ -1220,6 +1236,9 @@ const STYLE = `
   .k3s-day-title { margin: 8px 0 0; font-weight: 700; font-size: 22px; line-height: 1.05; letter-spacing: -0.01em; text-transform: uppercase; color: var(--bone); }
 
   .k3s-event { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  /* Arrived by a link straight to this session (knotsss.com/opinions): it glows, then settles. */
+  .k3s-event[id] { scroll-margin-top: 28px; border-radius: 2px; outline: 1px solid transparent; outline-offset: 10px; transition: background-color .9s ease, box-shadow .9s ease, outline-color .9s ease; }
+  .k3s-event.is-lit { background-color: rgba(239,232,220,0.04); box-shadow: 0 0 0 10px rgba(239,232,220,0.04), 0 18px 48px -18px rgba(239,232,220,0.35); outline-color: rgba(239,232,220,0.8); transition-duration: .4s; }
   .k3s-slot { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--taupe); }
   .k3s-slot-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bone); }
   /* The sun: full by day, half down at sunset, an outline at night. */

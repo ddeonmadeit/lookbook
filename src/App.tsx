@@ -78,9 +78,9 @@ const SiteGate = () => {
   // The unlisted NYE ticket page is open to anyone with the link, gate or no
   // gate. Nothing links to it (it has the site's menu, like every page).
   const isNye = /^\/nye\/?$/.test(location.pathname);
-  // Knots 3rd Space (the week at 83 Oxford St) is public too, and searchable — and so is
-  // /bleko, its short link straight to the BLEKO night's RSVP.
-  const isK3s = /^\/(knots-3rd-space|bleko)\/?$/.test(location.pathname);
+  // Knots 3rd Space (the week at 83 Oxford St) is public too, and searchable — and so are its
+  // short links: /bleko (straight to the BLEKO night's RSVP) and /opinions (Unpopular Opinions Night).
+  const isK3s = /^\/(knots-3rd-space|bleko|opinions)\/?$/.test(location.pathname);
   // Only worth checking while actually gated — once live, this never gates
   // anything, so skip the auth lookup entirely for ordinary shoppers.
   const isGated = siteMode === "coming_soon" && !isAdminRoute && !isNye && !isK3s;
@@ -130,6 +130,7 @@ const SiteGate = () => {
           <Route path="/nye" element={<Nye />} />
           <Route path="/knots-3rd-space" element={<Knots3rdSpace />} />
           <Route path="/bleko" element={<Knots3rdSpace focus="bleko" />} />
+          <Route path="/opinions" element={<Knots3rdSpace focus="opinions" />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route
             path="/admin"

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DAYS,
+  linkTarget,
   K3S,
   PRICES,
   SLOTS,
@@ -106,6 +107,19 @@ describe("Knots 3rd Space", () => {
     const withStalls = DAYS.flatMap((d) => d.events.filter((e) => e.stalls).map(() => d.date));
     expect(withStalls).toEqual(["2026-12-20"]);
     expect(PRICES.stall).toBe(75);
+  });
+
+  it("has a link straight to Unpopular Opinions Night (#opinions; knotsss.com/opinions), the session itself", () => {
+    const anchored = DAYS.flatMap((d) => d.events.filter((e) => e.anchor).map((e) => [d.date, e.slot, e.anchor]));
+    expect(anchored).toEqual([["2026-12-20", "night", "opinions"]]);
+    expect(linkTarget("opinions")?.event).toMatchObject({ title: "Unpopular Opinions Night", tickets: "opinions" });
+    expect(linkTarget("opinions")?.day.date).toBe("2026-12-20");
+    expect(linkTarget("bleko")).toMatchObject({ day: { title: "BLEKO Takeover" } });
+    expect(linkTarget("bleko")?.event).toBeUndefined();
+    expect(linkTarget("nope")).toBeNull();
+    // Every link's name is used once, across days and sessions.
+    const names = [...DAYS.map((d) => d.anchor), ...DAYS.flatMap((d) => d.events.map((e) => e.anchor))].filter(Boolean);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it("has a link straight to the BLEKO night (#bleko; knotsss.com/bleko)", () => {
