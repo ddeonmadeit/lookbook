@@ -530,17 +530,23 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
   // #opinions): bring it into view and light it up. Once the page knows what's on (what's on sale
   // changes the size of the cards above it, e.g. BLEKO's tickets once its RSVPs close) and the
   // fonts are in, so the spot it lands on stays put; or after 3s if the answer's slow.
+  // If it had to go before the answer came, it lines up again once it's in (unless they've moved on).
   const known = availability !== null || failed;
-  const jumped = useRef(false);
+  const jumped = useRef<"no" | "early" | "done">("no");
+  const moved = useRef(false);
   useEffect(() => {
     const anchor = focus ?? decodeURIComponent(window.location.hash.slice(1));
-    if (jumped.current || !anchor || !linkTarget(anchor)) return;
+    if (jumped.current === "done" || (jumped.current === "early" && !known) || !anchor || !linkTarget(anchor)) return;
     let stopped = false;
     const timers: number[] = [];
     const go = () => {
       const target = document.getElementById(anchor);
-      if (stopped || jumped.current || !target) return;
-      jumped.current = true;
+      if (stopped || !target) return;
+      if (jumped.current === "early" && moved.current) {
+        jumped.current = "done";
+        return;
+      }
+      jumped.current = known ? "done" : "early";
       const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       target.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
       setLit(anchor);
@@ -553,6 +559,15 @@ const Knots3rdSpace = ({ focus }: { focus?: string }) => {
       timers.forEach((t) => window.clearTimeout(t));
     };
   }, [focus, known]);
+  // Scrolling, tapping or a key from the visitor: they've moved on, so a late answer won't pull the page back.
+  useEffect(() => {
+    const mark = () => {
+      moved.current = true;
+    };
+    const events = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, mark));
+  }, []);
   // …and the glow settles after a moment.
   useEffect(() => {
     if (!lit) return;
