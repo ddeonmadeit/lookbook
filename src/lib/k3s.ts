@@ -69,6 +69,11 @@ export interface K3sEvent {
   tag?: string;
   /** Its free RSVP list: the BLEKO night's, or the listening party's. */
   rsvp?: RsvpId;
+  /**
+   * Its place on the page, for links straight to this one session: knotsss.com/knots-3rd-space#opinions
+   * (and the short knotsss.com/opinions, its own route) open the page on it.
+   */
+  anchor?: string;
 }
 
 /** What the page calls each part of the day, in the order they happen. */
@@ -125,12 +130,22 @@ export const DAYS: K3sDay[] = [
     flyer: null,
     events: [
       { slot: "day", time: "12pm–4pm", title: "Vintage & local brand stalls · DJs", entry: "free", stalls: true },
-      { slot: "night", time: "6pm–12am", title: "Unpopular Opinions Night", blurb: "Hosted by Daniel Ngabz", entry: "ticket", tickets: "opinions" },
+      { slot: "night", time: "6pm–12am", title: "Unpopular Opinions Night", blurb: "Hosted by Daniel Ngabz", entry: "ticket", tickets: "opinions", anchor: "opinions" },
     ],
   },
 ];
 
 /** "Fri" and "18 Dec" for a Sydney date. */
+/** Where a link straight to part of the page lands (#bleko: a day's card; #opinions: one session), or null. */
+export function linkTarget(anchor: string): { day: K3sDay; event?: K3sEvent } | null {
+  for (const day of DAYS) {
+    if (day.anchor === anchor) return { day };
+    const event = day.events.find((e) => e.anchor === anchor);
+    if (event) return { day, event };
+  }
+  return null;
+}
+
 export function dayLabel(date: string) {
   const at = new Date(`${date}T12:00:00+11:00`);
   const part = (opts: Intl.DateTimeFormatOptions) =>

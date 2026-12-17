@@ -115,6 +115,19 @@ const blekoPage = () =>
     background: "#271c15",
   });
 
+/**
+ * knotsss.com/opinions: the short link straight to Unpopular Opinions Night (its tickets, and the
+ * form to be a presenter). The same page as Knots 3rd Space, opened on that night.
+ */
+const opinionsPage = () =>
+  eventPage({
+    dir: "opinions",
+    title: "Unpopular Opinions Night — Knots 3rd Space",
+    description: "Sun 20 Dec, 6pm–12am at 83 Oxford St, Sydney, hosted by Daniel Ngabz. $9 tickets online until 6pm, then $15 at the door. Want to present? Apply on the page.",
+    image: "/knots-3rd-space/og.png",
+    background: "#271c15",
+  });
+
 export default defineConfig(({ mode }) => ({
   base: BASE,
   build: {
@@ -141,6 +154,7 @@ export default defineConfig(({ mode }) => ({
     nyePage(),
     k3sPage(),
     blekoPage(),
+    opinionsPage(),
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",

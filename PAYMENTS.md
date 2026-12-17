@@ -248,6 +248,10 @@ NYE page, and has its own HTML (title, description, link preview
   a name, number, Instagram, topic and whether they'll have a slideshow (there's
   a projector), into `presenter_applications` (one per number; applying again
   updates it), until 6pm on the night (`"opinions-presenters"` closes it early).
+  Its short link is **knotsss.com/opinions**: the same page, opened on the
+  night itself (it lights up), with its own link preview;
+  knotsss.com/knots-3rd-space#opinions does the same. The dashboard's
+  Unpopular Opinions section has it to copy.
 - **Brand stalls** at the Local Brands Market on the 20th are paid for in
   Stripe's form on the page (Apple Pay included): $75 each, 10 in all, one per
   booking; Stripe asks for the brand name, its Instagram and a phone number.
