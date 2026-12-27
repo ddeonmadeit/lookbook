@@ -51,7 +51,10 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
   price, description, images (paste a URL or upload a file to Supabase Storage),
   and optional options like Size/Color (comma-separated values). Variants are
   generated automatically from the options. Toggle **In stock** to mark a product
-  sold out.
+  sold out. Turn on **Draft** to keep a product off the store while you work on
+  it: it shows in the list with a **Draft** badge, and shoppers can't see or
+  open it at all (`products.draft`, `supabase/migrations/20261227120000_product_drafts.sql`).
+  **Publish** puts it on the store, once it has a price and a photo.
 - **Orders** — every manual checkout shows up here with the customer's details
   and items.
 - **Settings** — switch between Manual and Shopify, and enter Shopify connection
