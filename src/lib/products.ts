@@ -41,6 +41,8 @@ export interface ProductRow {
   options: ManualOption[];
   variants: ManualVariant[];
   available: boolean;
+  /** Not on the store yet: only signed-in admins see it, in the dashboard. */
+  draft?: boolean;
   sort_order: number;
   position: number;
   /** Shipping weight in grams; 0 means "use the store default". */
@@ -134,15 +136,25 @@ function manualRowToProduct(row: ProductRow): ShopifyProduct {
 }
 
 async function getManualStorefront(): Promise<StorefrontData> {
+  // Drafts never show on the store. Shoppers can't read them at all; filtering
+  // here also hides them from a signed-in admin browsing the store.
   let { data, error } = await supabase
     .from("products")
     .select("*")
+    .eq("draft", false)
     .order("position", { ascending: true })
     .order("created_at", { ascending: true });
 
-  // Falls back to the pre-"position" ordering if that migration hasn't been
-  // applied to this database yet, so the storefront never goes blank because
-  // of a schema/code version mismatch.
+  // Falls back step by step if a column's migration hasn't been applied to this
+  // database yet (no "draft" means no drafts; then the pre-"position" ordering),
+  // so the storefront never goes blank because of a schema/code version mismatch.
+  if (error) {
+    ({ data, error } = await supabase
+      .from("products")
+      .select("*")
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true }));
+  }
   if (error) {
     ({ data, error } = await supabase
       .from("products")

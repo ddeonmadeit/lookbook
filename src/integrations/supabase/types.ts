@@ -54,6 +54,7 @@ export type Database = {
           options: Json
           variants: Json
           available: boolean
+          draft: boolean
           sort_order: number
           position: number
           weight_grams: number
@@ -72,6 +73,7 @@ export type Database = {
           options?: Json
           variants?: Json
           available?: boolean
+          draft?: boolean
           sort_order?: number
           position?: number
           weight_grams?: number
@@ -90,6 +92,7 @@ export type Database = {
           options?: Json
           variants?: Json
           available?: boolean
+          draft?: boolean
           sort_order?: number
           position?: number
           weight_grams?: number

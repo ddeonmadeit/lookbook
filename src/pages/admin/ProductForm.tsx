@@ -89,6 +89,8 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
   const [price, setPrice] = useState(String(product?.price ?? ""));
   const [currency, setCurrency] = useState(product?.currency ?? "USD");
   const [available, setAvailable] = useState(product?.available ?? true);
+  // A draft isn't on the store: only signed-in admins see it, here.
+  const [draft, setDraft] = useState(product?.draft ?? false);
   const [sortOrder, setSortOrder] = useState(String(product?.sort_order ?? 0));
   const [weightGrams, setWeightGrams] = useState(String(product?.weight_grams ?? ""));
   const [images, setImages] = useState<ManualImage[]>(product?.images ?? []);
@@ -149,13 +151,24 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
     setOptions((prev) => prev.map((o, i) => (i === idx ? { ...o, [field]: value } : o)));
   const removeOption = (idx: number) => setOptions((prev) => prev.filter((_, i) => i !== idx));
 
-  const handleSave = async () => {
+  /** Save; `publish` takes a draft live in the same step. */
+  const handleSave = async (publish = false) => {
     const finalHandle = handle.trim() || slugify(title);
     if (!title.trim() || !finalHandle) {
       toast.error("Title is required");
       return;
     }
     const priceNum = parseFloat(price) || 0;
+    const nextDraft = publish ? false : draft;
+    // Going on the store needs what a shopper needs: a price and a photo.
+    if (!nextDraft && priceNum <= 0) {
+      toast.error("Add a price before it goes on the store", { description: "Or keep it as a draft for now." });
+      return;
+    }
+    if (!nextDraft && images.length === 0) {
+      toast.error("Add a photo before it goes on the store", { description: "Or keep it as a draft for now." });
+      return;
+    }
     const parsedOptions: ManualOption[] = options
       .map((o) => ({
         name: o.name.trim(),
@@ -191,6 +204,7 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
       options: parsedOptions as unknown as Json,
       variants: variants as unknown as Json,
       available,
+      draft: nextDraft,
       sort_order: parseInt(sortOrder, 10) || 0,
       weight_grams: Math.max(0, parseInt(weightGrams, 10) || 0),
       ...(product ? {} : { position: nextPosition }),
@@ -215,7 +229,11 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
         toast.error("Could not save product", { description: error.message });
         return;
       }
-      toast.success(product ? "Product updated" : "Product added");
+      if (publish) setDraft(false);
+      toast.success(
+        nextDraft ? "Draft saved" : publish || (product?.draft && !nextDraft) ? "Published: it's on the store" : product ? "Product updated" : "Product added",
+        nextDraft ? { description: "Not on the store until you publish it." } : undefined,
+      );
       onSaved();
     } finally {
       setSaving(false);
@@ -226,6 +244,18 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
 
   return (
     <div className="space-y-5">
+      <div className={`flex items-start gap-3 rounded-md border p-3 ${draft ? "border-dashed border-border bg-muted/40" : "border-border"}`}>
+        <Switch checked={draft} onCheckedChange={setDraft} id="draft" className="mt-0.5" />
+        <div className="min-w-0">
+          <Label htmlFor="draft" className={inputLabel}>Draft</Label>
+          <p className="font-body text-[11px] text-muted-foreground mt-0.5">
+            {draft
+              ? "Hidden from the store. Only you can see it, here, until you publish it."
+              : "On the store. Turn this on to hide it while you work on it."}
+          </p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5 sm:col-span-2">
           <Label className={inputLabel}>Title *</Label>
@@ -434,9 +464,20 @@ const ProductForm = ({ product, nextPosition, onSaved, onCancel, onDelete }: Pro
         <Button type="button" variant="outline" onClick={onCancel} className="max-sm:h-11">
           Cancel
         </Button>
-        <Button type="button" onClick={handleSave} disabled={saving} className="max-sm:h-11 max-sm:flex-1 max-sm:max-w-[200px]">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : product ? "Save changes" : "Add product"}
-        </Button>
+        {draft ? (
+          <>
+            <Button type="button" variant="outline" onClick={() => handleSave()} disabled={saving} className="max-sm:h-11">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save draft"}
+            </Button>
+            <Button type="button" onClick={() => handleSave(true)} disabled={saving} className="max-sm:h-11 max-sm:flex-1 max-sm:max-w-[160px]">
+              Publish
+            </Button>
+          </>
+        ) : (
+          <Button type="button" onClick={() => handleSave()} disabled={saving} className="max-sm:h-11 max-sm:flex-1 max-sm:max-w-[200px]">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : product ? "Save changes" : "Add product"}
+          </Button>
+        )}
       </div>
     </div>
   );
