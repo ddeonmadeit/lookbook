@@ -358,7 +358,9 @@ const SortableProductRow = ({
         {product.currency} {Number(product.price).toFixed(0)}
       </TableCell>
       <TableCell>
-        {product.available ? (
+        {product.draft ? (
+          <Badge variant="outline" className="text-[10px] border-dashed">Draft</Badge>
+        ) : product.available ? (
           <Badge variant="secondary" className="text-[10px]">In stock</Badge>
         ) : (
           <Badge variant="outline" className="text-[10px]">Sold out</Badge>
@@ -407,10 +409,14 @@ const SortableProductCard = ({ product, onEdit }: { product: ProductRow; onEdit:
         </span>
         <span
           className={`flex-shrink-0 font-body text-[11px] px-2 py-0.5 rounded-full border ${
-            product.available ? "border-transparent bg-secondary text-secondary-foreground" : "border-border text-muted-foreground"
+            product.draft
+              ? "border-dashed border-border text-muted-foreground"
+              : product.available
+                ? "border-transparent bg-secondary text-secondary-foreground"
+                : "border-border text-muted-foreground"
           }`}
         >
-          {product.available ? "In stock" : "Sold out"}
+          {product.draft ? "Draft" : product.available ? "In stock" : "Sold out"}
         </span>
       </button>
       <button
