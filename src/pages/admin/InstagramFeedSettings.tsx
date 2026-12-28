@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { beholdFeedUrl, isFacebookToken, isInstagramToken } from "../../../supabase/functions/instagram-feed/posts";
 
 interface FeedRow {
+  feed_url: string | null;
   access_token: string | null;
   username: string | null;
   posts: unknown;
@@ -26,18 +28,19 @@ function ago(iso: string | null): string {
 }
 
 /**
- * Settings → Instagram feed: the access token for the About page's strip of posts. Pasted once; the
- * instagram-feed function then keeps it alive and fetches new posts by itself.
+ * Settings → Instagram feed: where the About page's strip of posts comes from. Normally a Behold feed link
+ * (behold.so connects with an Instagram login, no Facebook needed); an Instagram API token also works.
+ * Pasted once; the instagram-feed function then fetches new posts by itself.
  */
 const InstagramFeedSettings = () => {
   const [row, setRow] = useState<FeedRow | null>(null);
-  const [token, setToken] = useState("");
+  const [value, setValue] = useState("");
   const [busy, setBusy] = useState<"save" | "refresh" | null>(null);
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from("instagram_feed")
-      .select("access_token,username,posts,posts_fetched_at,last_error")
+      .select("feed_url,access_token,username,posts,posts_fetched_at,last_error")
       .eq("id", 1)
       .maybeSingle();
     setRow((data as FeedRow | null) ?? null);
@@ -59,59 +62,77 @@ const InstagramFeedSettings = () => {
       problem = body?.error ?? error.message;
     }
     if (problem || !data?.ok) {
-      toast.error(after === "save" ? "Saved, but Instagram didn't accept it" : "Couldn't reach Instagram", { description: problem ?? undefined });
+      toast.error(after === "save" ? "Saved, but the posts didn't load" : "Couldn't load the posts", { description: problem ?? undefined });
     } else {
-      toast.success(`Connected as @${data.username ?? "?"}`, { description: `${data.posts ?? 0} posts on the About page.` });
+      toast.success(`Connected${data.username ? ` as @${data.username}` : ""}`, { description: `${data.posts ?? 0} posts on the About page.` });
     }
     await load();
   };
 
   const save = async () => {
-    const value = token.trim();
-    if (!value) return;
-    if (/^EAA/.test(value)) {
-      toast.error("That's a Facebook token", { description: "Generate one under Instagram → API setup with Instagram login (it starts with IG)." });
+    const input = value.trim();
+    if (!input) return;
+    let source: { feed_url: string | null; access_token: string | null; token_refreshed_at: string | null };
+    if (/^https?:\/\//i.test(input)) {
+      const url = beholdFeedUrl(input);
+      if (!url) {
+        toast.error("That isn't a Behold feed link", { description: "Copy your feed's link in Behold: it starts with https://feeds.behold.so/" });
+        return;
+      }
+      source = { feed_url: url, access_token: null, token_refreshed_at: null };
+    } else if (isFacebookToken(input)) {
+      toast.error("That's a Facebook token", { description: "Paste the feed link from Behold instead (https://feeds.behold.so/…)." });
+      return;
+    } else if (isInstagramToken(input)) {
+      // A brand-new token can't be refreshed for a day, so start its clock now.
+      source = { feed_url: null, access_token: input, token_refreshed_at: new Date().toISOString() };
+    } else {
+      toast.error("Paste the feed link from Behold", { description: "It starts with https://feeds.behold.so/" });
       return;
     }
     setBusy("save");
     try {
-      // A brand-new token can't be refreshed for a day, so start its clock now; and fetch posts straight away.
+      // Fetch posts straight away (posts_fetched_at cleared).
       const { error } = await supabase
         .from("instagram_feed")
-        .upsert({ id: 1, access_token: value, token_refreshed_at: new Date().toISOString(), posts_fetched_at: null, last_error: null });
+        .upsert({ id: 1, ...source, posts_fetched_at: null, last_error: null });
       if (error) {
-        toast.error("Couldn't save the token", { description: error.message });
+        toast.error("Couldn't save it", { description: error.message });
         return;
       }
-      setToken("");
+      setValue("");
       await refresh("save");
     } finally {
       setBusy(null);
     }
   };
 
-  const connected = !!row?.access_token;
+  const connected = !!(row?.feed_url || row?.access_token);
   const count = Array.isArray(row?.posts) ? (row!.posts as unknown[]).length : 0;
+  const via = row?.feed_url ? " via Behold" : row?.access_token ? " with an Instagram token" : "";
 
   return (
     <div className="space-y-2 border-t border-border pt-5">
       <Label className={label}>Instagram feed (About page)</Label>
       <p className="font-body text-[12px]">
         {connected
-          ? `Connected${row?.username ? ` as @${row.username}` : ""} · ${count} posts · updated ${ago(row?.posts_fetched_at ?? null)}`
+          ? `Connected${row?.username ? ` as @${row.username}` : ""}${via} · ${count} posts · updated ${ago(row?.posts_fetched_at ?? null)}`
           : "Not connected yet: the About page shows no posts until it is."}
       </p>
       {row?.last_error && <p className="font-body text-[11px] text-destructive leading-relaxed">Last problem: {row.last_error}</p>}
       <div className="flex gap-2">
         <Input
-          type="password"
+          type="text"
+          inputMode="url"
           autoComplete="off"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          placeholder={connected ? "Paste a new access token to replace it" : "Paste the access token"}
-          aria-label="Instagram access token"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={connected ? "Paste a new feed link to replace it" : "https://feeds.behold.so/…"}
+          aria-label="Behold feed link"
         />
-        <Button onClick={save} disabled={!token.trim() || busy !== null} className="flex-shrink-0">
+        <Button onClick={save} disabled={!value.trim() || busy !== null} className="flex-shrink-0">
           {busy === "save" ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
         </Button>
       </div>
@@ -134,9 +155,10 @@ const InstagramFeedSettings = () => {
         </Button>
       )}
       <p className="font-body text-[10px] text-muted-foreground leading-relaxed">
-        New posts appear by themselves (checked every 15 minutes) and the token is renewed automatically. To get a
-        token: in your Meta app, open Instagram → API setup with Instagram login → Generate access tokens, add
-        @knots.raw, and copy the token it shows (it starts with IG).
+        To connect (no Facebook needed): sign up free at behold.so, tap Connect and log in with Instagram as
+        @knots.raw (it must be a Business or Creator account), create a JSON feed, and paste its link here. New
+        posts then appear by themselves: Behold's free plan shows your latest 6 and checks for new ones daily;
+        its $10 plan shows up to 50, hourly.
       </p>
     </div>
   );
