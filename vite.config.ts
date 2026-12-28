@@ -87,7 +87,8 @@ const nyePage = () =>
     dir: "nye",
     title: "KNOTS — NYE Rooftop Party",
     description: "Rooftop party · 175 Cathedral St, Woolloomooloo · 31.12.2026, 6pm–1am.",
-    image: "og.png",
+    // ?v= changes with the flyer, so chat apps fetch the new preview instead of a cached one.
+    image: "og.png?v=2",
     noindex: true,
   });
 
