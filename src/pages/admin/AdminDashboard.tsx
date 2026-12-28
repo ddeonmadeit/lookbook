@@ -84,6 +84,7 @@ import { BottomTabBar, MoreDrawer } from "./AdminMobileNav";
 import { ADMIN_TABS, type AdminTab, readStoredTab, storeTab } from "./adminTabs";
 import NyeTicketsPanel from "./NyeTicketsPanel";
 import K3sPanel from "./K3sPanel";
+import InstagramFeedSettings from "./InstagramFeedSettings";
 import { TICKET_ITEMS, isTicketOrder } from "@/lib/nye";
 
 interface OrderRow {
@@ -1626,6 +1627,8 @@ const SettingsTab = () => {
             : "The full storefront is visible to everyone."}
         </p>
       </div>
+
+      <InstagramFeedSettings />
 
       <div className="space-y-1.5 border-t border-border pt-5">
         <Label className={label}>Product source</Label>

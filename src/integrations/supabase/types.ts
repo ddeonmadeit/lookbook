@@ -311,6 +311,39 @@ export type Database = {
         }
         Relationships: []
       }
+      instagram_feed: {
+        Row: {
+          id: number
+          access_token: string | null
+          token_refreshed_at: string | null
+          username: string | null
+          posts: Json
+          posts_fetched_at: string | null
+          last_error: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          access_token?: string | null
+          token_refreshed_at?: string | null
+          username?: string | null
+          posts?: Json
+          posts_fetched_at?: string | null
+          last_error?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          access_token?: string | null
+          token_refreshed_at?: string | null
+          username?: string | null
+          posts?: Json
+          posts_fetched_at?: string | null
+          last_error?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           id: string
