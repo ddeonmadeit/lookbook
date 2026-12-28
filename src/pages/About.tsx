@@ -8,26 +8,12 @@ const About = () => {
       <Navbar sticky={true} glassEffect={true} />
 
       <main className="pt-20 px-6 pb-32 max-w-2xl mx-auto">
-        <h1 className="font-display text-3xl font-bold tracking-[0.2em] uppercase mb-4 text-left">
-          About
+        <h1 className="font-display text-3xl font-bold tracking-[0.2em] uppercase mb-4 text-left text-balance">
+          Reject Modernity, Return to Tradition
         </h1>
 
         <div className="space-y-6 font-body text-sm leading-relaxed text-foreground">
-          <p>Knots is a return to balance.</p>
-          <p>
-            Our clothing is crafted by combining natural elements with urban streetwear, embodying the harmony of nature and tradition.
-          </p>
-          <p>At our core is connection</p>
-          <p>
-            Connections between each other, and to the world around us. Community is the foundation of everything we create.
-          </p>
-          <p>
-            Our designs are made to offer not just comfort, but a deeper sense of belonging and presence—reminding us that we are part of something greater.
-          </p>
-          <p>
-            Within the rush of life, there is always space to breathe, to pause, and to return to what is real.
-          </p>
-          <p>Knots is more than what you wear—it's a pathway home.</p>
+          <p>Knots is about connection</p>
         </div>
       </main>
 
