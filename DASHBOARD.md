@@ -60,6 +60,16 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
 - **Settings** — switch between Manual and Shopify, and enter Shopify connection
   details (store domain, Storefront access token, API version) if/when you want
   to use Shopify.
+- **Settings → Instagram feed** — where the About page's strip of @knots.raw
+  posts comes from. Paste a Behold feed link: at behold.so, tap Connect and log
+  in with Instagram (no Facebook account needed; the Instagram account must be
+  Business or Creator), create a JSON feed and copy its link
+  (`https://feeds.behold.so/…`). The `instagram-feed` function asks Behold for
+  posts at most hourly (the free plan allows 1,200 requests a month and shows
+  the latest 6) and serves visitors its cached copy. An Instagram API token from
+  a Meta developer app works in the same box instead. Reels that use a song from
+  Instagram's music library come through as stills: Instagram doesn't share
+  those video files.
 
 ## Switching to Shopify later
 

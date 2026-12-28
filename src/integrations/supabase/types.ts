@@ -314,6 +314,7 @@ export type Database = {
       instagram_feed: {
         Row: {
           id: number
+          feed_url: string | null
           access_token: string | null
           token_refreshed_at: string | null
           username: string | null
@@ -324,6 +325,7 @@ export type Database = {
         }
         Insert: {
           id?: number
+          feed_url?: string | null
           access_token?: string | null
           token_refreshed_at?: string | null
           username?: string | null
@@ -334,6 +336,7 @@ export type Database = {
         }
         Update: {
           id?: number
+          feed_url?: string | null
           access_token?: string | null
           token_refreshed_at?: string | null
           username?: string | null
