@@ -25,7 +25,7 @@ const newGuestCode = () => {
  * How many tickets each release has — the same numbers as in the nye-tickets
  * function. Only the dashboard knows them; the ticket page never sees a count.
  */
-const RELEASE_SIZE: Record<string, number> = { first: 34, second: 33, final: 33 };
+const RELEASE_SIZE: Record<string, number> = { first: 50, second: 33, final: 33 };
 const LAST_RELEASE = NYE_TIERS[NYE_TIERS.length - 1].id;
 // How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;

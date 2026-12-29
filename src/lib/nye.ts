@@ -44,7 +44,7 @@ export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
 export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 8;
+export const NYE_VERSION = 9;
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {
