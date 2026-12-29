@@ -28,6 +28,16 @@ export function frameAt(elapsedMs: number, fps: number, count: number): number {
   return n % count;
 }
 
+/**
+ * The same, for a loop that plays its stills forward and then back (0 … last … 1, and round again),
+ * so only the first half needs storing.
+ */
+export function bounceFrameAt(elapsedMs: number, fps: number, count: number): number {
+  if (count <= 1) return 0;
+  const n = frameAt(elapsedMs, fps, 2 * count - 2);
+  return n < count ? n : 2 * count - 2 - n;
+}
+
 export interface DecodedFrame {
   source: CanvasImageSource;
   width: number;

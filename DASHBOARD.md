@@ -55,6 +55,18 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
   it: it shows in the list with a **Draft** badge, and shoppers can't see or
   open it at all (`products.draft`, `supabase/migrations/20261227120000_product_drafts.sql`).
   **Publish** puts it on the store, once it has a price and a photo.
+  Product videos aren't in the dashboard. They live in the code, listed in
+  `src/lib/productVideos.ts` by product id (a handle can be changed, an id
+  can't). Their files are in `src/assets/products/<handle>/`. The Manta Shell
+  Jacket has one as its third slide: a stabilised push in to the back of the
+  jacket and out again. It plays forward then back, so the loop has no join, and
+  it has no sound and no controls. It downloads once the page has loaded and is
+  ready by the time anyone swipes to it. Phones that won't play video by
+  themselves (iPhone Low Power Mode) get the same loop as stills instead
+  (`loop-frames.bin`), and the first tap switches to the real video
+  (`src/components/LoopVideo.tsx`). To change a clip or add another, ask for the
+  video file to be made into a loop and added there. The clip needs an MP4 with
+  no audio track, a poster of its first frame, and the stills.
 - **Orders** — every manual checkout shows up here with the customer's details
   and items.
 - **Orders → NYE tickets → Free guest list** — a secret link
