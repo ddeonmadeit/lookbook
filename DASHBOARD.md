@@ -57,6 +57,18 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
   **Publish** puts it on the store, once it has a price and a photo.
 - **Orders** — every manual checkout shows up here with the customer's details
   and items.
+- **Orders → NYE tickets → Free guest list** — a secret link
+  (`knotsss.com/nye/?guest=<code>`) that lets whoever has it put their name down
+  for free, up to 20 people (one place per phone number). The page shows
+  nothing about a guest list without a valid code, and takes the code out of
+  the address bar as soon as it opens. The code lives only in the database
+  (`guest_list_links`, readable by dashboard users only); **Make a new link**
+  replaces it and the old link stops working, while everyone already on the
+  list stays. Guests are kept in `event_rsvps` as `nye-2026-guests`, don't use
+  up any of the 100 tickets, and appear in the NYE guest list marked free, with
+  check-in and remove (which frees their place). The `nye-tickets` function
+  checks the code and holds the limit
+  (`supabase/migrations/20261229120000_nye_guest_list.sql`).
 - **Settings** — switch between Manual and Shopify, and enter Shopify connection
   details (store domain, Storefront access token, API version) if/when you want
   to use Shopify.

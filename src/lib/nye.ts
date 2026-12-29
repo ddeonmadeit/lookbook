@@ -44,7 +44,7 @@ export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
 export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 7;
+export const NYE_VERSION = 8;
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {
@@ -110,6 +110,8 @@ export interface NyeTicket {
   releases?: string;
   total: number;
   currency: string;
+  /** On the free guest list (from the owner's secret link), not a bought ticket. */
+  guest?: boolean;
 }
 
 /** A line of what the server held and is charging for. */

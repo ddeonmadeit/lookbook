@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Link } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
-import { supabase } from "@/integrations/supabase/client";
 import { afterPageLoad } from "@/lib/pageLoad";
 import { decodeFrame, frameAt, splitFrames } from "@/lib/frames";
 import KnotsMark from "@/components/KnotsMark";
+import NyeGuestPanel from "@/components/NyeGuestPanel";
 import { SiteMenu } from "@/components/SiteMenu";
 import {
   type Availability,
@@ -25,6 +25,16 @@ import {
   tierLine,
   tiersOf,
 } from "@/lib/nye";
+import {
+  type GuestFields,
+  type GuestStatus,
+  GUEST_FORM_ID,
+  checkGuestList,
+  forgetGuestCode,
+  joinGuestList,
+  takeGuestCode,
+  tickets,
+} from "@/lib/nyeApi";
 
 import flyerLoop from "@/assets/nye/flyer.webp";
 import flyerPoster from "@/assets/nye/flyer-poster.jpg";
@@ -32,29 +42,6 @@ import rooftopVideo from "@/assets/nye/rooftop.mp4";
 import rooftopFrames from "@/assets/nye/rooftop-frames.bin?url";
 import rooftopPoster from "@/assets/nye/rooftop-poster.jpg";
 import loadingSpinner from "@/assets/loading-spinner.gif";
-
-/**
- * supabase.functions.invoke() reports any non-2xx as a generic error and
- * leaves `data` null; the reason worth showing is in the body.
- */
-async function tickets<T>(body: Record<string, unknown>): Promise<{ data: (T & { error?: string }) | null; error: string | null }> {
-  try {
-    const { data, error } = await supabase.functions.invoke("nye-tickets", { body });
-    if (!error) return { data: data as T, error: null };
-    const context = (error as { context?: Response }).context;
-    if (context && typeof context.json === "function") {
-      try {
-        const parsed = await context.clone().json();
-        return { data: parsed, error: parsed?.error ?? "Something went wrong — please try again." };
-      } catch {
-        /* not JSON */
-      }
-    }
-    return { data: null, error: "Something went wrong — please try again." };
-  } catch {
-    return { data: null, error: "Connection problem — please try again." };
-  }
-}
 
 const stripes = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (key: string) => {
@@ -437,7 +424,7 @@ function TicketStub({ ticket, fresh }: { ticket: NyeTicket; fresh: boolean }) {
   return (
     <div className={`nye-stub${fresh ? " is-fresh" : ""}`}>
       <div className="nye-stub-head">
-        <span className="nye-stub-label">Your ticket</span>
+        <span className="nye-stub-label">{ticket.guest ? "Guest list" : "Your ticket"}</span>
         <span className="nye-stub-in">You're in</span>
       </div>
       <dl className="nye-stub-grid">
@@ -459,7 +446,7 @@ function TicketStub({ ticket, fresh }: { ticket: NyeTicket; fresh: boolean }) {
         </div>
       </dl>
       <p className="nye-stub-note">
-        {ticket.releases ? `${ticket.releases}. ` : ""}Show this screen or give your name at the door.
+        {ticket.guest ? "Free entry. " : ticket.releases ? `${ticket.releases}. ` : ""}Show this screen or give your name at the door.
       </p>
     </div>
   );
@@ -492,6 +479,12 @@ const Nye = () => {
   const [freshRef, setFreshRef] = useState<string | null>(null);
   const [after, setAfter] = useState(() => Date.now() >= NYE_MIDNIGHT);
   const ticketRef = useRef<HTMLDivElement>(null);
+  // The free guest list: only for someone who came from the owner's secret link.
+  const [guestCode] = useState(takeGuestCode);
+  const [guest, setGuest] = useState<GuestStatus | null>(null);
+  const [guestJoined, setGuestJoined] = useState<{ ticket: NyeTicket; already: boolean } | null>(null);
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestMessage, setGuestMessage] = useState<string | null>(null);
 
   // Page identity: its own title, black browser chrome, never indexed — and
   // the page scrolls as the document itself, which is what makes it smooth
@@ -542,6 +535,49 @@ const Nye = () => {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!guestCode) return;
+    let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const check = async (attempt: number) => {
+      const status = await checkGuestList(guestCode);
+      if (!current) return;
+      if (status === "error") {
+        if (attempt < 4) retry = setTimeout(() => check(attempt + 1), 1500 * 2 ** attempt);
+        return;
+      }
+      if (status === null) forgetGuestCode();
+      setGuest(status === "closed" ? null : status);
+    };
+    check(0);
+    return () => {
+      current = false;
+      clearTimeout(retry);
+    };
+  }, [guestCode]);
+
+  const joinGuest = async (fields: GuestFields) => {
+    if (!guestCode || guestBusy) return;
+    setGuestBusy(true);
+    setGuestMessage(null);
+    const result = await joinGuestList(guestCode, fields);
+    setGuestBusy(false);
+    if ("message" in result) {
+      setGuestMessage(result.message);
+      if (result.reason === "full") setGuest("full");
+      else if (result.reason) {
+        // The link was replaced, or the night's over: say so, without the form.
+        forgetGuestCode();
+        setGuest("closed");
+      }
+      return;
+    }
+    setGuestJoined({ ticket: result.ticket, already: result.already });
+    setOwned(saveTicket(result.ticket));
+    setFreshRef(result.ticket.ref);
+    setTimeout(() => ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+  };
 
   const limit = maxQuantity(availability);
   useEffect(() => {
@@ -681,7 +717,7 @@ const Nye = () => {
       "Opening…"
     ) : (
       <>
-        <span className="nye-cta-main">{owned.length ? "Buy more" : "Be there"}</span>
+        <span className="nye-cta-main">{owned.some((t) => !t.guest) ? "Buy more" : "Be there"}</span>
         <span className="nye-cta-price">· {dollars(total)}</span>
       </>
     );
@@ -736,6 +772,27 @@ const Nye = () => {
     </div>
   );
 
+  const guestCta = (
+    <div className="nye-buy">
+      <button type="submit" form={GUEST_FORM_ID} className="nye-cta" disabled={guestBusy}>
+        <span className="nye-cta-flow" aria-hidden />
+        <span className="nye-cta-label">
+          {guestBusy ? (
+            "Adding you…"
+          ) : (
+            <>
+              <span className="nye-cta-main">Join the list</span>
+              <span className="nye-cta-price">· Free</span>
+            </>
+          )}
+        </span>
+      </button>
+    </div>
+  );
+  // With the link, the guest list takes the tickets' place, until it's full.
+  const guestOpen = !after && guest === "open";
+  const showGuest = !after && guest !== null && (guest !== "closed" || Boolean(guestMessage));
+
   return (
     <div className="nye">
       <style>{STYLE}</style>
@@ -785,43 +842,60 @@ const Nye = () => {
             </div>
           )}
 
-          <div className="nye-panel nye-rise" style={{ "--i": 4 } as CSSProperties}>
-            <p className="nye-panel-name">Tickets</p>
-            <ul className="nye-tiers">
-              {tiers.map((t, i) => {
-                const waiting = state === "unavailable";
-                const line = state === "closed" ? "Sales closed" : waiting ? "" : tierLine(t, tiers[i - 1]);
-                return (
-                  <li key={t.id} className={`nye-tier is-${waiting ? "next" : t.status}`}>
-                    {!waiting && t.status === "on-sale" && (
-                      <>
-                        <span className="nye-tier-flow" aria-hidden />
-                        <span className="nye-tier-fill" aria-hidden />
-                      </>
-                    )}
-                    <div>
-                      <p className="nye-tier-name">{t.name}</p>
-                      {line && <p className="nye-tier-line">{line}</p>}
-                    </div>
-                    <p className="nye-tier-price">{dollars(t.price)}</p>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="nye-panel-buy">{controls}</div>
-            {message && (
-              <p className="nye-message" role="alert">
-                {message}
-              </p>
-            )}
-          </div>
+          {showGuest && guest && (
+            <NyeGuestPanel
+              status={guest}
+              joined={guestJoined}
+              message={guestMessage}
+              onJoin={joinGuest}
+              onAgain={() => {
+                setGuestJoined(null);
+                setGuestMessage(null);
+              }}
+              cta={guestCta}
+              style={{ "--i": 4 } as CSSProperties}
+            />
+          )}
+
+          {!guestOpen && (
+            <div className="nye-panel nye-rise" style={{ "--i": showGuest ? 5 : 4 } as CSSProperties}>
+              <p className="nye-panel-name">Tickets</p>
+              <ul className="nye-tiers">
+                {tiers.map((t, i) => {
+                  const waiting = state === "unavailable";
+                  const line = state === "closed" ? "Sales closed" : waiting ? "" : tierLine(t, tiers[i - 1]);
+                  return (
+                    <li key={t.id} className={`nye-tier is-${waiting ? "next" : t.status}`}>
+                      {!waiting && t.status === "on-sale" && (
+                        <>
+                          <span className="nye-tier-flow" aria-hidden />
+                          <span className="nye-tier-fill" aria-hidden />
+                        </>
+                      )}
+                      <div>
+                        <p className="nye-tier-name">{t.name}</p>
+                        {line && <p className="nye-tier-line">{line}</p>}
+                      </div>
+                      <p className="nye-tier-price">{dollars(t.price)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="nye-panel-buy">{controls}</div>
+              {message && (
+                <p className="nye-message" role="alert">
+                  {message}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="nye-music-fit"><p className="nye-music">{NYE_EVENT.music}</p></div>
           <RooftopLoop />
         </section>
       </main>
 
-      <div className="nye-dock">{controls}</div>
+      {guestOpen ? guestJoined ? null : <div className="nye-dock">{guestCta}</div> : <div className="nye-dock">{controls}</div>}
 
       {freshRef && <Confetti key={freshRef} />}
 
@@ -992,6 +1066,27 @@ const STYLE = `
   .nye-tier-price { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1; letter-spacing: -0.01em; color: var(--bone); }
 
   .nye-panel-buy { margin-top: 16px; }
+
+  /* The free guest list (secret link only) */
+  .nye-guest-form { display: grid; gap: 12px; margin-top: 16px; }
+  .nye-guest-form .nye-panel-buy { margin-top: 4px; }
+  .nye-field { display: grid; gap: 6px; }
+  .nye-field > span { font-size: 10px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase; color: var(--taupe); }
+  .nye-field em { font-style: normal; text-transform: none; letter-spacing: 0.04em; opacity: 0.7; }
+  .nye-field input {
+    width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(239,232,220,0.24);
+    background: #000; color: var(--bone); font-family: inherit; font-size: 16px; caret-color: var(--bone);
+    outline: none; transition: border-color .2s; -webkit-appearance: none; appearance: none;
+  }
+  .nye-field input:focus { border-color: rgba(239,232,220,0.62); }
+  .nye-field input::placeholder { color: rgba(214,202,186,0.4); }
+  .nye-field input:-webkit-autofill { -webkit-text-fill-color: var(--bone); box-shadow: 0 0 0 40px #000 inset; caret-color: var(--bone); }
+  .nye-again {
+    margin-top: 12px; padding: 6px 0; background: none; border: 0; cursor: pointer; color: var(--taupe);
+    font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+    text-decoration: underline; text-underline-offset: 4px;
+  }
+  .nye-again:focus-visible { outline: 1px solid var(--bone); outline-offset: 3px; border-radius: 4px; }
 
   /* Under the tickets: the music, then the rooftop clip. */
   /* One line at any width: the type scales with the space it has. */

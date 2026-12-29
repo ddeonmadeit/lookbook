@@ -330,3 +330,23 @@ export function isMissingContactsSetup(error: { code?: string; message?: string 
     /could not find the (table|function)|does not exist/i.test(error.message ?? "")
   );
 }
+
+/**
+ * A number as people read it here: +61412345678 → "0412 345 678",
+ * +61298765432 → "02 9876 5432"; other countries as stored. (Also how it goes
+ * in the CSV: spreadsheets keep it as text, leading 0 and all.)
+ */
+export const localPhone = (p: string) => {
+  const mobile = /^\+614(\d{2})(\d{3})(\d{3})$/.exec(p);
+  if (mobile) return `04${mobile[1]} ${mobile[2]} ${mobile[3]}`;
+  const land = /^\+61([2378])(\d{4})(\d{4})$/.exec(p);
+  return land ? `0${land[1]} ${land[2]} ${land[3]}` : p;
+};
+
+/** Whether a number matches digits typed in the search, however they were typed ("0412 345", "+61 412"). */
+export const phoneMatches = (p: string, typed: string) => {
+  const want = typed.replace(/\D/g, "");
+  if (want.length < 3) return false;
+  const have = p.replace(/\D/g, "");
+  return have.includes(want) || (want.startsWith("0") && have.includes("61" + want.slice(1)));
+};
