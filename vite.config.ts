@@ -168,7 +168,7 @@ export default defineConfig(({ mode }) => ({
         // The admin app's icons are only needed by the owner; don't make every shopper download them.
         // Nor the NYE page's link-preview image, which only chat apps fetch.
         // Nor the full-size app icon (fetched by the phone only when installing) or the email logo.
-        globIgnores: ["**/admin-*.png", "**/nye/og.png", "**/knots-3rd-space/og.png", "**/pwa-512.png", "**/logo-email.png"],
+        globIgnores: ["**/admin-*.png", "og.png", "**/nye/og.png", "**/knots-3rd-space/og.png", "**/pwa-512.png", "**/logo-email.png"],
         skipWaiting: true,
         clientsClaim: true,
       },
