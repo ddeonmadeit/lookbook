@@ -48,11 +48,12 @@
     <!--
       Link previews (Instagram, iMessage, WhatsApp…): the KNOTS mark on dark brown, public/og.png.
       Chat apps keep a copy of a preview image, so ?v= changes whenever the image does.
-      Event pages swap in their own title, description, image and address (vite.config.ts).
+      Event pages swap in their own title, description, image and address (vite.config.ts). No og:url
+      here: every other link is served from a copy of this file, and Instagram would treat them all as
+      the homepage, reusing its saved preview instead of reading them fresh.
     -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="KNOTS" />
-    <meta property="og:url" content="https://knotsss.com/" />
     <meta property="og:title" content="Knots">
     <meta property="og:description" content="Natural Streetwear">
     <meta property="og:image" content="https://knotsss.com/og.png?v=1">
