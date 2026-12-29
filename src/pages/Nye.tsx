@@ -446,7 +446,7 @@ function TicketStub({ ticket, fresh }: { ticket: NyeTicket; fresh: boolean }) {
         </div>
       </dl>
       <p className="nye-stub-note">
-        {ticket.guest ? "Free entry. " : ticket.releases ? `${ticket.releases}. ` : ""}Show this screen or give your name at the door.
+        {ticket.guest ? "Free entry. " : ""}Show this screen or give your name at the door.
       </p>
     </div>
   );
