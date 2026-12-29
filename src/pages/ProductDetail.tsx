@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type CSSProperties } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import DOMPurify from "dompurify";
 import { type ShopifyProduct } from "@/lib/shopify";
@@ -9,6 +9,8 @@ import { Navbar } from "@/components/Navbar";
 import { Eye, EyeOff, ChevronDown, HelpCircle } from "lucide-react";
 import loadingSpinner from "@/assets/loading-spinner.gif";
 import RestockReminder from "@/components/RestockReminder";
+import LoopVideo from "@/components/LoopVideo";
+import { gallerySlides, productVideo } from "@/lib/productVideos";
 
 const MYSTERY_HANDLE = "untitled-oct1_21-14";
 
@@ -44,6 +46,8 @@ const ProductDetail = () => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [imageLoaded, setImageLoaded] = useState(false);
+  // The product's video slide (if it has one) has its poster up.
+  const [videoReady, setVideoReady] = useState(false);
   const [showSizes, setShowSizes] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [slideDirection, setSlideDirection] = useState<'up' | 'down' | null>(null);
@@ -64,7 +68,7 @@ const ProductDetail = () => {
   const mysteryRef = useRef<HTMLDivElement>(null);
   const detailsScrollRef = useRef<HTMLDivElement>(null);
   const imageAreaRef = useRef<HTMLDivElement>(null);
-  const imageElRef = useRef<HTMLImageElement | null>(null);
+  const imageElRef = useRef<HTMLElement | null>(null);
   const magnifyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const magnifyEngaged = useRef(false);
   const magnifyOrigin = useRef({ x: 50, y: 50 });
@@ -78,6 +82,7 @@ const ProductDetail = () => {
     setProduct(p);
     setCurrentImageIndex(0);
     setImageLoaded(false);
+    setVideoReady(false);
     setShowSizes(false);
     setOpenAccordion(null);
     setShowDetails(false);
@@ -116,18 +121,22 @@ const ProductDetail = () => {
   }, [handle, initProduct]);
 
   const images = product?.images.edges || [];
+  // The gallery: the photos, plus the product's looping video if it has one (e.g. the Manta Shell
+  // Jacket's, as the third slide).
+  const video = productVideo(product?.id);
+  const slides = gallerySlides(images, video);
 
   const goToImage = useCallback(
     (direction: 1 | -1) => {
-      if (images.length <= 1) return;
+      if (slides.length <= 1) return;
       setIsTransitioning(true);
       setImageLoaded(false);
       setTimeout(() => {
-        setCurrentImageIndex((prev) => (prev + direction + images.length) % images.length);
+        setCurrentImageIndex((prev) => (prev + direction + slides.length) % slides.length);
         requestAnimationFrame(() => setIsTransitioning(false));
       }, 90);
     },
-    [images.length],
+    [slides.length],
   );
 
   const goToProduct = useCallback(
@@ -395,7 +404,39 @@ const ProductDetail = () => {
     );
   }
 
-  const image = images[currentImageIndex]?.node;
+  const slide = slides[currentImageIndex];
+  const image = slide?.kind === "image" ? slide.image.node : undefined;
+  const onVideo = slide?.kind === "video";
+  const mediaLoaded = onVideo ? videoReady : imageLoaded;
+
+  // The photo or the video on show: the same slide-in/out, fade and press-and-hold magnify for both.
+  const mediaStyle = (size: string): CSSProperties => ({
+    transformOrigin: `${magnifyOrigin.current.x}% ${magnifyOrigin.current.y}%`,
+    transition: slidePhase === 'idle'
+      ? `opacity 0.3s ease-out, ${size} 0.3s ease-out, transform ${magnifying ? '0.35s cubic-bezier(0.34, 1.56, 0.64, 1)' : '0.3s cubic-bezier(0.22, 1, 0.36, 1)'}`
+      : slidePhase === 'out' ? 'transform 0.28s cubic-bezier(0.4, 0, 1, 1), opacity 0.28s ease-out' :
+      'transform 0.32s cubic-bezier(0, 0, 0.2, 1), opacity 0.32s ease-in',
+    transform: slidePhase === 'out'
+      ? `translateY(${slideDirection === 'up' ? '-105%' : '105%'})`
+      : slidePhase === 'in' ? 'translateY(0)'
+      : `translateY(0) scale(${magnifying ? MAGNIFY_SCALE : 1})`,
+    opacity: slidePhase === 'out' ? 0 : !mediaLoaded && slidePhase === 'idle' ? 0 : 1,
+  });
+  const mediaRef = (el: HTMLElement | null) => {
+    imageElRef.current = el;
+    if (el && slidePhase === 'in') {
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${slideDirection === 'up' ? '80%' : '-80%'})`;
+      el.style.opacity = '0';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          el.style.transition = 'transform 0.32s cubic-bezier(0, 0, 0.2, 1), opacity 0.32s ease-in';
+          el.style.transform = 'translateY(0)';
+          el.style.opacity = '1';
+        });
+      });
+    }
+  };
   const price = parseFloat(product.priceRange.minVariantPrice.amount).toFixed(0);
   
 
@@ -428,7 +469,7 @@ const ProductDetail = () => {
           onTouchCancel={endMagnify}
         >
           <div className="flex items-center justify-center w-full flex-1 relative overflow-hidden">
-            {!imageLoaded && slidePhase === 'idle' && (
+            {!mediaLoaded && slidePhase === 'idle' && (
               <img
                 src={loadingSpinner}
                 alt="Loading"
@@ -441,43 +482,35 @@ const ProductDetail = () => {
                 src={image.url}
                 alt={image.altText || product.title}
                 className={`max-w-[90%] object-contain transition-[max-height] duration-300 ease-out ${panelsOpen ? 'max-h-[38vh]' : 'max-h-[65vh]'}`}
-                style={{
-                  transformOrigin: `${magnifyOrigin.current.x}% ${magnifyOrigin.current.y}%`,
-                  transition: slidePhase === 'idle'
-                    ? `opacity 0.3s ease-out, max-height 0.3s ease-out, transform ${magnifying ? '0.35s cubic-bezier(0.34, 1.56, 0.64, 1)' : '0.3s cubic-bezier(0.22, 1, 0.36, 1)'}`
-                    : slidePhase === 'out' ? 'transform 0.28s cubic-bezier(0.4, 0, 1, 1), opacity 0.28s ease-out' :
-                    'transform 0.32s cubic-bezier(0, 0, 0.2, 1), opacity 0.32s ease-in',
-                  transform: slidePhase === 'out'
-                    ? `translateY(${slideDirection === 'up' ? '-105%' : '105%'})`
-                    : slidePhase === 'in' ? 'translateY(0)'
-                    : `translateY(0) scale(${magnifying ? MAGNIFY_SCALE : 1})`,
-                  opacity: slidePhase === 'out' ? 0 : !imageLoaded && slidePhase === 'idle' ? 0 : 1,
-                }}
+                style={mediaStyle("max-height")}
                 draggable={false}
                 loading="eager"
                 decoding="async"
                 onLoad={() => setImageLoaded(true)}
-                ref={(el) => {
-                  imageElRef.current = el;
-                  if (el && slidePhase === 'in') {
-                    el.style.transition = 'none';
-                    el.style.transform = `translateY(${slideDirection === 'up' ? '80%' : '-80%'})`;
-                    el.style.opacity = '0';
-                    requestAnimationFrame(() => {
-                      requestAnimationFrame(() => {
-                        el.style.transition = 'transform 0.32s cubic-bezier(0, 0, 0.2, 1), opacity 0.32s ease-in';
-                        el.style.transform = 'translateY(0)';
-                        el.style.opacity = '1';
-                      });
-                    });
-                  }
+                ref={mediaRef}
+              />
+            )}
+            {video && (
+              // Mounted for as long as the product is, hidden unless it's the slide on show, so it's
+              // downloaded and ready (and keeps its place) by the time anyone swipes to it.
+              <LoopVideo
+                key={product.id}
+                clip={video}
+                active={onVideo}
+                className={onVideo ? "" : "hidden"}
+                style={{
+                  ...mediaStyle("width"),
+                  aspectRatio: `${video.width} / ${video.height}`,
+                  width: `min(90%, calc(${panelsOpen ? 38 : 65}vh * ${video.width} / ${video.height}))`,
                 }}
+                onReady={() => setVideoReady(true)}
+                ref={onVideo ? mediaRef : undefined}
               />
             )}
           </div>
-          {images.length > 1 && (
+          {slides.length > 1 && (
             <div className="flex justify-center gap-1.5 pb-2">
-              {images.map((_, i) => (
+              {slides.map((_, i) => (
                 <div
                   key={i}
                   className={`w-1 h-1 rounded-full transition-colors duration-200 ${

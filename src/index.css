@@ -188,3 +188,32 @@
 .animate-slide-in-left {
   animation: slide-in-left 0.25s ease-out;
 }
+
+/* Looping clips (LoopVideo): the poster, the video and the stills stacked, filling the box. Nothing
+   on them can be tapped, long-pressed or dragged, and the browser never draws its own controls or
+   play button (iPhone Low Power Mode would). */
+.loop-video {
+  position: relative;
+  overflow: hidden;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.loop-video-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.loop-video video::-webkit-media-controls,
+.loop-video video::-webkit-media-controls-panel,
+.loop-video video::-webkit-media-controls-overlay-play-button,
+.loop-video video::-webkit-media-controls-start-playback-button,
+.loop-video video::-webkit-media-controls-enclosure {
+  display: none !important;
+  -webkit-appearance: none;
+  opacity: 0;
+}
