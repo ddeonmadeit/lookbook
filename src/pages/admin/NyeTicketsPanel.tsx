@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, Percent, Smartphone, Ticket } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2, Percent, Smartphone, Ticket, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { localPhone, phoneMatches } from "@/lib/contacts";
 import { type Availability, NYE_CODES, NYE_TICKET_ITEMS, NYE_TIERS, codeOf, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
 
 const projectRef = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split(".")[0];
 const LINK = "https://knotsss.com/nye";
+
+/** The free guest list: people with the secret link, kept in event_rsvps. */
+const GUEST_LIST = "nye-2026-guests";
+const guestLinkOf = (code: string) => `${LINK}/?guest=${code}`;
+/** A new secret code: 24 random bytes, as 32 URL-safe characters. */
+const newGuestCode = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+};
 
 /**
  * How many tickets each release has — the same numbers as in the nye-tickets
@@ -39,6 +51,18 @@ interface TicketOrder {
   notes: string | null;
 }
 
+interface Guest {
+  id: string;
+  name: string;
+  phone: string;
+  instagram: string | null;
+  created_at: string;
+  checked_in_at: string | null;
+}
+
+/** Someone at the door: a ticket order, or a free guest. */
+type DoorRow = { kind: "order"; order: TicketOrder; name: string } | { kind: "guest"; guest: Guest; name: string };
+
 /** Copies within the tap (iPhones only allow it then); falls back to showing the text. */
 async function copyText(text: string) {
   try {
@@ -68,8 +92,8 @@ const TicketsSetup = ({ onCheck, checking, update }: { onCheck: () => void; chec
       </p>
       {update && (
         <p className="font-body text-[12px] text-muted-foreground leading-relaxed">
-          It sells at old prices. Update it to sell the first release at $20, then $30, then the final release at $40.
-          The ticket page shows the old prices until you do.
+          It's missing the latest changes (like the free guest list link, or the current prices). Update it so the
+          ticket page works as it should.
         </p>
       )}
       <ol className="list-decimal pl-5 space-y-1.5">
@@ -149,14 +173,23 @@ const NyeTicketsPanel = () => {
   const [held, setHeld] = useState(0);
   const [wallet, setWallet] = useState<WalletStatus | null>(null);
   const [switchedOff, setSwitchedOff] = useState<string[] | null>(null);
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [guestLink, setGuestLink] = useState<{ code: string; max_guests: number } | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("orders")
-      .select("id,items,status,customer_name,customer_email,customer_phone,subtotal,total,currency,created_at,notes")
-      .contains("items", NYE_TICKET_ITEMS)
-      .in("status", ["paid", "fulfilled", "refunded", "pending"])
-      .order("created_at", { ascending: false });
+    const [tickets, guestRows, link] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("id,items,status,customer_name,customer_email,customer_phone,subtotal,total,currency,created_at,notes")
+        .contains("items", NYE_TICKET_ITEMS)
+        .in("status", ["paid", "fulfilled", "refunded", "pending"])
+        .order("created_at", { ascending: false }),
+      supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", GUEST_LIST).order("created_at"),
+      supabase.from("guest_list_links").select("code,max_guests").eq("event", GUEST_LIST).maybeSingle(),
+    ]);
+    if (!guestRows.error) setGuests((guestRows.data as Guest[]) ?? []);
+    if (!link.error) setGuestLink(link.data ?? null);
+    const { data, error } = tickets;
     if (error) return;
     const rows = (data as unknown as TicketOrder[]) ?? [];
     // Places held right now by people part-way through paying.
@@ -210,7 +243,8 @@ const NyeTicketsPanel = () => {
 
   const valid = orders.filter((o) => o.status !== "refunded");
   const sold = valid.reduce((n, o) => n + ticketCount(o), 0);
-  const inside = valid.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0);
+  const guestsIn = guests.filter((g) => g.checked_in_at).length;
+  const inside = valid.filter((o) => o.status === "fulfilled").reduce((n, o) => n + ticketCount(o), 0) + guestsIn;
   const revenue = valid.reduce((n, o) => n + (Number(o.total) || 0), 0);
   const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
   // Discount codes: each one set up, and any other an order was paid with, and how much each was used.
@@ -245,14 +279,19 @@ const NyeTicketsPanel = () => {
       .filter(Boolean)
       .join(", ");
 
+  // Everyone for the door, A–Z: ticket orders and free guests together.
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = [...orders].sort((a, b) => (a.customer_name || "").localeCompare(b.customer_name || ""));
-    if (!q) return list;
-    return list.filter((o) =>
-      [o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id)].some((v) => v?.toLowerCase().includes(q)),
-    );
-  }, [orders, search]);
+    const rows: DoorRow[] = [
+      ...orders
+        .filter((o) => !q || [o.customer_name, o.customer_email, o.customer_phone, ticketRef(o.id)].some((v) => v?.toLowerCase().includes(q)))
+        .map((order) => ({ kind: "order" as const, order, name: order.customer_name || "" })),
+      ...guests
+        .filter((g) => !q || [g.name, g.instagram, ticketRef(g.id), "guest list"].some((v) => v?.toLowerCase().includes(q)) || phoneMatches(g.phone, q))
+        .map((guest) => ({ kind: "guest" as const, guest, name: guest.name })),
+    ];
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
+  }, [orders, guests, search]);
 
   const toggleIn = async (o: TicketOrder) => {
     const next = o.status === "fulfilled" ? "paid" : "fulfilled";
@@ -266,14 +305,51 @@ const NyeTicketsPanel = () => {
     }
   };
 
+  const toggleGuest = async (g: Guest) => {
+    const next = g.checked_in_at ? null : new Date().toISOString();
+    setBusy(g.id);
+    setGuests((all) => all.map((x) => (x.id === g.id ? { ...x, checked_in_at: next } : x)));
+    const { error } = await supabase.from("event_rsvps").update({ checked_in_at: next }).eq("id", g.id);
+    setBusy(null);
+    if (error) {
+      setGuests((all) => all.map((x) => (x.id === g.id ? { ...x, checked_in_at: g.checked_in_at } : x)));
+      toast.error("Couldn't update", { description: error.message });
+    }
+  };
+
+  const removeGuest = async (g: Guest) => {
+    if (!window.confirm(`Take ${g.name} off the free guest list? Their place goes back to the link.`)) return;
+    setBusy(g.id);
+    const { error } = await supabase.from("event_rsvps").delete().eq("id", g.id);
+    setBusy(null);
+    if (error) return toast.error("Couldn't remove", { description: error.message });
+    setGuests((all) => all.filter((x) => x.id !== g.id));
+    toast.success(`${g.name} is off the guest list`);
+  };
+
+  /** A new secret code: the old link stops working at once; nobody comes off the list. */
+  const replaceGuestLink = async () => {
+    if (!guestLink) return;
+    if (!window.confirm("Make a new guest list link?\n\nThe old link stops working straight away. Everyone already on the list stays on it.")) return;
+    const code = newGuestCode();
+    const { data, error } = await supabase.from("guest_list_links").update({ code }).eq("event", GUEST_LIST).select("code").maybeSingle();
+    if (error || !data) return toast.error("Couldn't make a new link", { description: error?.message });
+    setGuestLink({ ...guestLink, code });
+    if (await copyText(guestLinkOf(code))) toast.success("New link copied", { description: "The old one no longer works." });
+    else toast.success("New link made — the old one no longer works", { description: guestLinkOf(code) });
+  };
+
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = shown.map((o) =>
-      [o.customer_name, o.customer_email, o.customer_phone, ticketCount(o), releasesOf(o), ticketRef(o.id), o.status, Number(o.total).toFixed(2), codeOf(o) ?? ""]
+    const rows = shown.map((r) =>
+      (r.kind === "order"
+        ? [r.order.customer_name, r.order.customer_email, r.order.customer_phone, ticketCount(r.order), releasesOf(r.order), ticketRef(r.order.id), r.order.status, Number(r.order.total).toFixed(2), codeOf(r.order) ?? "", ""]
+        : [r.guest.name, "", localPhone(r.guest.phone), 1, "Free guest list", ticketRef(r.guest.id), r.guest.checked_in_at ? "checked in" : "guest", "0.00", "", r.guest.instagram ?? ""]
+      )
         .map(esc)
         .join(","),
     );
-    const blob = new Blob([["name,email,phone,tickets,releases,ref,status,paid,code", ...rows].join("\n")], { type: "text/csv" });
+    const blob = new Blob([["name,email,phone,tickets,releases,ref,status,paid,code,instagram", ...rows].join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -370,6 +446,57 @@ const NyeTicketsPanel = () => {
           </span>
         </p>
       ))}
+      {guestLink && (
+        <div className="border border-border rounded-md p-3 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4" /> Free guest list
+              </p>
+              <p className="font-body text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+                A secret link: whoever has it can put their name down for free, until {guestLink.max_guests} people are on
+                the list. It isn't shown anywhere on the site, so only send it to people you want in.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 max-sm:h-10 flex-shrink-0"
+              onClick={async () => {
+                const link = guestLinkOf(guestLink.code);
+                if (await copyText(link)) toast.success("Guest list link copied", { description: link });
+                else toast(link);
+              }}
+            >
+              <Copy className="w-4 h-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Copy link</span>
+              <span className="sr-only sm:hidden">Copy guest list link</span>
+            </Button>
+          </div>
+          <div>
+            <div className="flex justify-between font-body text-[11px]">
+              <span>On the list</span>
+              <span className="text-muted-foreground">
+                {guests.length} / {guestLink.max_guests}
+                {guests.length >= guestLink.max_guests ? " · full" : ""}
+              </span>
+            </div>
+            <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden" aria-hidden>
+              <div
+                className="h-full bg-foreground transition-all"
+                style={{ width: `${guestLink.max_guests ? Math.min(100, (guests.length / guestLink.max_guests) * 100) : 100}%` }}
+              />
+            </div>
+          </div>
+          <p className="font-body text-[11px] text-muted-foreground leading-relaxed">
+            Guests are in the guest list below, marked free. Take someone off and their place goes back to the link.{" "}
+            <button type="button" onClick={replaceGuestLink} className="underline underline-offset-2 text-foreground">
+              Make a new link
+            </button>{" "}
+            if it gets passed around: the old one stops working.
+          </p>
+        </div>
+      )}
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
@@ -408,7 +535,7 @@ const NyeTicketsPanel = () => {
             const fresh = data as Availability | null;
             if (fresh && !isOutdated(fresh)) {
               setLive(fresh);
-              toast.success("Updated — first release $20 is on sale");
+              toast.success("Updated — the ticket function is up to date");
             } else toast.error("Still the old version", { description: "Paste the copied code over the function's code in Supabase and tap Deploy." });
           }}
         />
@@ -421,7 +548,8 @@ const NyeTicketsPanel = () => {
         className="w-full flex items-center gap-1.5 font-body text-[12px] py-1.5"
       >
         {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-        Guest list ({valid.length} order{valid.length === 1 ? "" : "s"})
+        Guest list ({valid.length} order{valid.length === 1 ? "" : "s"}
+        {guests.length ? ` · ${guests.length} free` : ""})
       </button>
 
       {open && (
@@ -447,11 +575,53 @@ const NyeTicketsPanel = () => {
           </div>
           {shown.length === 0 ? (
             <p className="font-body text-[12px] text-muted-foreground py-4 text-center">
-              {orders.length === 0 ? "No tickets sold yet." : "Nobody matches that search."}
+              {orders.length === 0 && guests.length === 0 ? "No tickets sold yet." : "Nobody matches that search."}
             </p>
           ) : (
             <ul className="-mx-4 sm:mx-0 border-y sm:border sm:rounded-md border-border divide-y divide-border">
-              {shown.map((o) => {
+              {shown.map((r) => {
+                if (r.kind === "guest") {
+                  const g = r.guest;
+                  const inDoor = Boolean(g.checked_in_at);
+                  return (
+                    <li key={g.id} className="px-4 py-2.5 flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-body text-[13px] truncate">
+                          {g.name} <span className="text-muted-foreground">× 1 · free</span>
+                        </p>
+                        <p className="font-body text-[11px] text-muted-foreground truncate">
+                          <span className="font-mono">{ticketRef(g.id)}</span> · Guest list ·{" "}
+                          <a href={`tel:${g.phone}`} className="underline underline-offset-2">
+                            {localPhone(g.phone)}
+                          </a>
+                          {g.instagram ? ` · ${g.instagram}` : ""}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={inDoor ? "default" : "outline"}
+                        onClick={() => toggleGuest(g)}
+                        disabled={busy === g.id}
+                        className="h-9 max-sm:h-10 flex-shrink-0"
+                        aria-pressed={inDoor}
+                      >
+                        {inDoor ? <Check className="w-4 h-4 mr-1" /> : null}
+                        {inDoor ? "In" : "Check in"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => removeGuest(g)}
+                        disabled={busy === g.id}
+                        className="h-9 w-9 max-sm:h-10 max-sm:w-10 p-0 flex-shrink-0 text-muted-foreground"
+                        aria-label={`Take ${g.name} off the guest list`}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </li>
+                  );
+                }
+                const o = r.order;
                 const inDoor = o.status === "fulfilled";
                 const refunded = o.status === "refunded";
                 return (

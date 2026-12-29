@@ -311,6 +311,30 @@ export type Database = {
         }
         Relationships: []
       }
+      guest_list_links: {
+        Row: {
+          event: string
+          code: string
+          max_guests: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          event: string
+          code: string
+          max_guests: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string
+          code?: string
+          max_guests?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       instagram_feed: {
         Row: {
           id: number
