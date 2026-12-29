@@ -48,19 +48,28 @@ const EVENT = {
 };
 
 /**
- * In the order they sell. Prices in AUD. (Until 13 Dec: $15, $20, $30; none had been sold.
- * Until 29 Dec the first release was 34 tickets.)
+ * In the order they sell. Prices in AUD. A release with no tickets (capacity 0) always shows as
+ * sold out and is never sold.
+ *
+ * Orders keep the id of the release they were bought in, so ids never change when names do:
+ * "first" is the $20 release, called the second release since 29 Dec, and "second" is the $30 one,
+ * now the third and last. Items with an id that's no longer here (the old "final") count as the
+ * last release.
+ *
+ * Until 13 Dec: $15, $20, $30; none had been sold. Until 29 Dec: first release $20 (34 tickets,
+ * then 50), second $30 (33), final $40 (33). The $40 release's 33 tickets went to the $30 one.
  */
 const TIERS = [
-  { id: "first", name: "First release", price: 20, capacity: 50 },
-  { id: "second", name: "Second release", price: 30, capacity: 33 },
-  { id: "final", name: "Final release", price: 40, capacity: 33 },
+  { id: "early", name: "First release", price: 10, capacity: 0 },
+  { id: "first", name: "Second release", price: 20, capacity: 50 },
+  { id: "second", name: "Third release", price: 30, capacity: 66 },
 ] as const;
 /**
  * Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30.
  * 8: the free guest list (secret link). 9: a first release of 50 instead of 34.
+ * 10: $10 (sold out), $20, $30, as first, second and third release.
  */
-const VERSION = 9;
+const VERSION = 10;
 
 /** The free guest list; its secret code and size are in public.guest_list_links. */
 const GUEST_LIST = "nye-2026-guests";
@@ -296,7 +305,7 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** "2 × First release, 1 × Second release" */
+/** "2 × Second release, 1 × Third release" */
 function tierSummary(items: TicketItem[]) {
   return TIERS.map((t) => {
     const n = items.filter((it) => tierOf(it) === t.id).reduce((s, it) => s + (Number(it.quantity) || 0), 0);

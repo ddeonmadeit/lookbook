@@ -27,11 +27,14 @@ export interface Tier {
   status: TierState;
 }
 
-/** The releases as shown before the server answers. */
+/**
+ * The releases as shown before the server answers. The ids are the server's, which orders keep, so
+ * "first" is the $20 second release and "second" the $30 third (see nye-tickets).
+ */
 export const NYE_TIERS: Tier[] = [
-  { id: "first", name: "First release", price: 20, status: "on-sale" },
-  { id: "second", name: "Second release", price: 30, status: "next" },
-  { id: "final", name: "Final release", price: 40, status: "next" },
+  { id: "early", name: "First release", price: 10, status: "sold-out" },
+  { id: "first", name: "Second release", price: 20, status: "on-sale" },
+  { id: "second", name: "Third release", price: 30, status: "next" },
 ];
 
 /**
@@ -44,7 +47,7 @@ export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
 export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 9;
+export const NYE_VERSION = 10;
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {
@@ -106,7 +109,10 @@ export interface NyeTicket {
   name: string | null;
   email: string | null;
   quantity: number;
-  /** "2 × First release" — older saved tickets don't have it. */
+  /**
+   * "2 × Second release". Not shown on the ticket: ones bought before 29 Dec say "First release",
+   * the name the $20 release had then.
+   */
   releases?: string;
   total: number;
   currency: string;
@@ -122,7 +128,7 @@ export interface QuoteLine {
   quantity: number;
 }
 
-/** "2 × First release + 1 × Second release" */
+/** "2 × Second release + 1 × Third release" */
 export const linesLabel = (lines: QuoteLine[]) => lines.map((l) => `${l.quantity} × ${l.name}`).join(" + ");
 
 export function countdownParts(ms: number) {

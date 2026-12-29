@@ -25,8 +25,11 @@ const newGuestCode = () => {
  * How many tickets each release has — the same numbers as in the nye-tickets
  * function. Only the dashboard knows them; the ticket page never sees a count.
  */
-const RELEASE_SIZE: Record<string, number> = { first: 50, second: 33, final: 33 };
+/** Tickets per release, by the function's ids. The $10 first release has none: it's always sold out. */
+const RELEASE_SIZE: Record<string, number> = { early: 0, first: 50, second: 66 };
 const LAST_RELEASE = NYE_TIERS[NYE_TIERS.length - 1].id;
+/** As the function counts them: a ticket from a release that's gone (the old $40 "final") counts as the last. */
+const releaseOf = (tier?: string) => (NYE_TIERS.some((t) => t.id === tier) ? tier : LAST_RELEASE);
 // How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
@@ -262,7 +265,7 @@ const NyeTicketsPanel = () => {
     });
   const capacity = Object.values(RELEASE_SIZE).reduce((n, c) => n + c, 0);
   const inRelease = (o: TicketOrder, id: string) =>
-    o.items.filter((it) => (it.tier ?? LAST_RELEASE) === id).reduce((m, it) => m + (Number(it.quantity) || 0), 0);
+    o.items.filter((it) => releaseOf(it.tier) === id).reduce((m, it) => m + (Number(it.quantity) || 0), 0);
   // Sold per release, from the orders themselves (refunds don't count).
   const status = live && !isOutdated(live) ? tiersOf(live) : null;
   const releases = NYE_TIERS.map((t) => ({
@@ -417,19 +420,27 @@ const NyeTicketsPanel = () => {
                 {t.name} · ${t.price}
               </span>
               <span className="text-muted-foreground">
-                {t.taken} / {t.capacity}
-                {t.taken >= t.capacity
-                  ? " · sold out"
-                  : switchedOff?.includes(t.id)
-                    ? " · marked sold out"
-                    : t.onSale
-                      ? " · on sale"
-                      : ""}
+                {t.capacity === 0 ? (
+                  "no tickets · shows as sold out"
+                ) : (
+                  <>
+                    {t.taken} / {t.capacity}
+                    {t.taken >= t.capacity
+                      ? " · sold out"
+                      : switchedOff?.includes(t.id)
+                        ? " · marked sold out"
+                        : t.onSale
+                          ? " · on sale"
+                          : ""}
+                  </>
+                )}
               </span>
             </div>
-            <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden" aria-hidden>
-              <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, (t.taken / t.capacity) * 100)}%` }} />
-            </div>
+            {t.capacity > 0 && (
+              <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden" aria-hidden>
+                <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, (t.taken / t.capacity) * 100)}%` }} />
+              </div>
+            )}
           </div>
         ))}
       </div>

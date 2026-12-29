@@ -23,7 +23,7 @@ import {
 } from "@/lib/nye";
 
 type Status = "on-sale" | "sold-out" | "next";
-const avail = (statuses: [Status, Status, Status] = ["on-sale", "next", "next"], over: Partial<Availability> = {}): Availability => ({
+const avail = (statuses: [Status, Status, Status] = ["sold-out", "on-sale", "next"], over: Partial<Availability> = {}): Availability => ({
   version: NYE_VERSION,
   price: 20,
   current: "first",
@@ -46,12 +46,15 @@ describe("the NYE countdown", () => {
 });
 
 describe("the releases", () => {
-  it("are first $20, second $30, final $40", () => {
-    expect(NYE_TIERS.map((t) => [t.name, t.price])).toEqual([
-      ["First release", 20],
-      ["Second release", 30],
-      ["Final release", 40],
+  it("are first $10 (sold out), second $20 (on sale), third $30", () => {
+    expect(NYE_TIERS.map((t) => [t.name, t.price, t.status])).toEqual([
+      ["First release", 10, "sold-out"],
+      ["Second release", 20, "on-sale"],
+      ["Third release", 30, "next"],
     ]);
+  });
+  it("keep the ids orders were sold under: the $20 release is still \"first\"", () => {
+    expect(NYE_TIERS.map((t) => t.id)).toEqual(["early", "first", "second"]);
   });
   it("never carry or show a count", () => {
     for (const t of tiersOf(avail())) expect(Object.keys(t).sort()).toEqual(["id", "name", "price", "status"]);
@@ -61,16 +64,16 @@ describe("the releases", () => {
   });
   it("price tickets at the release on sale", () => {
     expect(currentPrice(tiersOf(avail()))).toBe(20);
-    expect(currentPrice(tiersOf(avail(["sold-out", "on-sale", "next"])))).toBe(30);
-    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(40);
+    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(30);
+    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "sold-out"])))).toBe(30);
   });
   it("describe what the server held", () => {
     expect(
       linesLabel([
-        { tier: "first", name: "First release", price: 20, quantity: 1 },
-        { tier: "second", name: "Second release", price: 30, quantity: 2 },
+        { tier: "first", name: "Second release", price: 20, quantity: 1 },
+        { tier: "second", name: "Third release", price: 30, quantity: 2 },
       ]),
-    ).toBe("1 × First release + 2 × Second release");
+    ).toBe("1 × Second release + 2 × Third release");
   });
 });
 
