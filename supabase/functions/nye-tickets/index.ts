@@ -47,17 +47,20 @@ const EVENT = {
   salesEnd: "2027-01-01T00:00:00+11:00",
 };
 
-/** In the order they sell. Prices in AUD. (Until 13 Dec: $15, $20, $30; none had been sold.) */
+/**
+ * In the order they sell. Prices in AUD. (Until 13 Dec: $15, $20, $30; none had been sold.
+ * Until 29 Dec the first release was 34 tickets.)
+ */
 const TIERS = [
-  { id: "first", name: "First release", price: 20, capacity: 34 },
+  { id: "first", name: "First release", price: 20, capacity: 50 },
   { id: "second", name: "Second release", price: 30, capacity: 33 },
   { id: "final", name: "Final release", price: 40, capacity: 33 },
 ] as const;
 /**
  * Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30.
- * 8: the free guest list (secret link).
+ * 8: the free guest list (secret link). 9: a first release of 50 instead of 34.
  */
-const VERSION = 8;
+const VERSION = 9;
 
 /** The free guest list; its secret code and size are in public.guest_list_links. */
 const GUEST_LIST = "nye-2026-guests";

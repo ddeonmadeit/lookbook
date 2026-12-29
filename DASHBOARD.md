@@ -65,7 +65,7 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
   (`guest_list_links`, readable by dashboard users only); **Make a new link**
   replaces it and the old link stops working, while everyone already on the
   list stays. Guests are kept in `event_rsvps` as `nye-2026-guests`, don't use
-  up any of the 100 tickets, and appear in the NYE guest list marked free, with
+  up any tickets, and appear in the NYE guest list marked free, with
   check-in and remove (which frees their place). The `nye-tickets` function
   checks the code and holds the limit
   (`supabase/migrations/20261229120000_nye_guest_list.sql`).
