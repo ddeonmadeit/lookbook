@@ -59,7 +59,7 @@ Go to `/admin` (you'll be redirected to `/admin/login` if signed out).
   and items.
 - **Orders → NYE tickets → Free guest list** — a secret link
   (`knotsss.com/nye/?guest=<code>`) that lets whoever has it put their name down
-  for free, up to 20 people (one place per phone number). The page shows
+  for free, up to 30 people (one place per phone number). The page shows
   nothing about a guest list without a valid code, and takes the code out of
   the address bar as soon as it opens. The code lives only in the database
   (`guest_list_links`, readable by dashboard users only); **Make a new link**

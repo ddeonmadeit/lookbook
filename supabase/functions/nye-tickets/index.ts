@@ -29,7 +29,7 @@
 //
 // The free guest list is only for people with the owner's secret link
 // (knotsss.com/nye/?guest=<code>). The code lives in public.guest_list_links
-// (never in the site's code), with the most people the list takes (20). A
+// (never in the site's code), with the most people the list takes (30). A
 // wrong code learns nothing, not even that there's a guest list. Guests go in
 // public.event_rsvps as 'nye-2026-guests', one place per phone number, and
 // don't use up any tickets.
