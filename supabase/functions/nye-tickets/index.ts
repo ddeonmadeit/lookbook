@@ -52,24 +52,25 @@ const EVENT = {
  * sold out and is never sold.
  *
  * Orders keep the id of the release they were bought in, so ids never change when names do:
- * "first" is the $20 release, called the second release since 29 Dec, and "second" is the $30 one,
- * now the third and last. Items with an id that's no longer here (the old "final") count as the
- * last release.
+ * "first" is the $20 release, called the second release since 29 Dec, and "second" is the third
+ * and last. Items with an id that's no longer here (the old "final") count as the last release.
  *
  * Until 13 Dec: $15, $20, $30; none had been sold. Until 29 Dec: first release $20 (34 tickets,
  * then 50), second $30 (33), final $40 (33). The $40 release's 33 tickets went to the $30 one.
+ * Until 30 Dec the third release was $30: the 5 sold at $30 by then keep that price (each order
+ * stores what it was sold at).
  */
 const TIERS = [
   { id: "early", name: "First release", price: 10, capacity: 0 },
   { id: "first", name: "Second release", price: 20, capacity: 50 },
-  { id: "second", name: "Third release", price: 30, capacity: 66 },
+  { id: "second", name: "Third release", price: 40, capacity: 66 },
 ] as const;
 /**
  * Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30.
  * 8: the free guest list (secret link). 9: a first release of 50 instead of 34.
- * 10: $10 (sold out), $20, $30, as first, second and third release.
+ * 10: $10 (sold out), $20, $30, as first, second and third release. 11: the third release $40.
  */
-const VERSION = 10;
+const VERSION = 11;
 
 /** The free guest list; its secret code and size are in public.guest_list_links. */
 const GUEST_LIST = "nye-2026-guests";

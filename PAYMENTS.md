@@ -109,19 +109,21 @@ Cathedral St, Woolloomooloo, 6pm–1am): nothing links to it, search engines are
 told not to list it, and its only link goes back to the countdown.
 
 Three releases, sold in order: **first release $10 (sold out)**, **second
-release $20 (50 tickets)**, then **third release $30 (66)** — each opens once
+release $20 (50 tickets)**, then **third release $40 (66)** — each opens once
 the one before sells out. The $10 first release has no tickets (size 0 in the
 function), so it always shows as sold out and can't be bought. An order that
-crosses over is split (3 tickets with one $20 left = 1 × $20 + 2 × $30), and
+crosses over is split (3 tickets with one $20 left = 1 × $20 + 2 × $40), and
 the buyer sees the exact split before paying.
 
 Orders keep the id of the release they were bought in, so ids stay put when
-names change: `first` is the $20 release and `second` the $30 one. Until 13
+names change: `first` is the $20 release and `second` the $40 one. Until 13
 Dec the releases were $15, $20 and $30 (none sold); until 29 Dec, first $20
 (34 tickets, then 50), second $30 (33) and final $40 (33). The 26 tickets sold
 before 29 Dec were all $20, so the dashboard now lists them as second release;
 their tickets on buyers' phones no longer name a release (they said "First
-release").
+release"). The $20 release sold out on 30 Dec, and the third release went
+from $30 to $40 the same day; the 5 tickets sold at $30 keep that price (each
+order stores what it was sold at).
 The page never shows — or is even sent — how many tickets there are or how
 many are left: just each release's price and whether it's on sale, still to
 come, or sold out. Buyers can take as many as they like in one order (up to
@@ -147,7 +149,7 @@ on the page in `src/lib/nye.ts`.
   Stripe directly and records them. If Resend is set up, the buyer also gets a
   ticket email.
 - **Discount code `NaughtySoldier`: 15% off** every ticket in the order ($20 →
-  $17, $30 → $25.50). Buyers type it into Stripe's payment form
+  $17, $40 → $34). Buyers type it into Stripe's payment form
   (the "Add code" link; any capitals work). It's a promotion code in Stripe
   (Product catalogue → Coupons → "NaughtySoldier · 15% off"), with no limit on
   uses, and stops working when sales close at midnight on NYE. An order paid
@@ -159,7 +161,7 @@ on the page in `src/lib/nye.ts`.
 
 **Marking releases sold out by hand:** `public/nye/controls.json` lists
 releases to switch off by id (`"sold_out": ["first"]` stops the $20 second
-release, and the $30 one goes on sale), or `"all_sold_out": true`
+release, and the $40 one goes on sale), or `"all_sold_out": true`
 for everything. A switched-off release shows as sold out and can't be bought,
 however many are left, and the next one goes on sale. Push the change to the
 live branch and it applies within about a minute (the function re-reads it
