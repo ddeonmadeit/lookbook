@@ -46,11 +46,11 @@ describe("the NYE countdown", () => {
 });
 
 describe("the releases", () => {
-  it("are first $10 (sold out), second $20 (on sale), third $30", () => {
+  it("are first $10 (sold out), second $20 (sold out), third $40 (on sale)", () => {
     expect(NYE_TIERS.map((t) => [t.name, t.price, t.status])).toEqual([
       ["First release", 10, "sold-out"],
-      ["Second release", 20, "on-sale"],
-      ["Third release", 30, "next"],
+      ["Second release", 20, "sold-out"],
+      ["Third release", 40, "on-sale"],
     ]);
   });
   it("keep the ids orders were sold under: the $20 release is still \"first\"", () => {
@@ -64,14 +64,14 @@ describe("the releases", () => {
   });
   it("price tickets at the release on sale", () => {
     expect(currentPrice(tiersOf(avail()))).toBe(20);
-    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(30);
-    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "sold-out"])))).toBe(30);
+    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "on-sale"])))).toBe(40);
+    expect(currentPrice(tiersOf(avail(["sold-out", "sold-out", "sold-out"])))).toBe(40);
   });
   it("describe what the server held", () => {
     expect(
       linesLabel([
         { tier: "first", name: "Second release", price: 20, quantity: 1 },
-        { tier: "second", name: "Third release", price: 30, quantity: 2 },
+        { tier: "second", name: "Third release", price: 40, quantity: 2 },
       ]),
     ).toBe("1 × Second release + 2 × Third release");
   });
