@@ -3,7 +3,8 @@
   "sold_out": [
     "early",
     "first",
-    "second"
+    "second",
+    "third"
   ],
   "all_sold_out": false
 }
