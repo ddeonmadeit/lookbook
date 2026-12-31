@@ -6,8 +6,6 @@ import bgMobile from "@/assets/coming-soon/bg-mobile.png";
 import bgDesktop from "@/assets/coming-soon/bg-desktop.png";
 import preloaderGif from "@/assets/coming-soon/preloader.gif";
 import wcManoNegraFont from "@/assets/coming-soon/fonts/WCManoNegraBta.otf";
-import alteHaasBoldFont from "@/assets/coming-soon/fonts/AlteHaasGroteskBold.ttf";
-import alteHaasRegularFont from "@/assets/coming-soon/fonts/AlteHaasGroteskRegular.ttf";
 
 // AW26 drop date — early-access countdown target. Midnight in Sydney (AEDT,
 // UTC+11 on this date), i.e. 2026-12-31T13:00:00Z — New Year's.
@@ -26,18 +24,6 @@ const STYLE = `
     font-family: 'AW26ManoNegra';
     src: url('${wcManoNegraFont}') format('opentype');
     font-weight: normal;
-    font-display: block;
-  }
-  @font-face {
-    font-family: 'AW26AlteHaas';
-    src: url('${alteHaasBoldFont}') format('truetype');
-    font-weight: 700;
-    font-display: block;
-  }
-  @font-face {
-    font-family: 'AW26AlteHaas';
-    src: url('${alteHaasRegularFont}') format('truetype');
-    font-weight: 400;
     font-display: block;
   }
 
@@ -119,7 +105,7 @@ const STYLE = `
   }
 
   .aw26-countdown-number {
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 700;
     font-size: clamp(42px, 11vw, 66px);
     line-height: 1;
@@ -128,7 +114,7 @@ const STYLE = `
   }
 
   .aw26-countdown-label {
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 700;
     font-size: clamp(9px, 2vw, 12px);
     letter-spacing: 0.22em;
@@ -148,7 +134,7 @@ const STYLE = `
   .aw26-flip-in  { animation: aw26FlipIn  0.17s ease-out forwards; }
 
   .aw26-early-access {
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 700;
     font-size: clamp(15px, 1.8vw, 16px);
     letter-spacing: 0.28em;
@@ -173,7 +159,7 @@ const STYLE = `
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     color: #fff;
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 400;
     font-size: 13px;
     letter-spacing: 0.12em;
@@ -187,7 +173,7 @@ const STYLE = `
   }
   .aw26-phone-input::placeholder {
     color: rgba(255, 255, 255, 0.48);
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 400;
     letter-spacing: 0.12em;
   }
@@ -204,7 +190,7 @@ const STYLE = `
     border-radius: 14px;
     background: #fff;
     color: #0c2d45;
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 700;
     font-size: 13px;
     letter-spacing: 0.2em;
@@ -220,7 +206,7 @@ const STYLE = `
   .aw26-submit-btn:disabled { opacity: 0.55; cursor: default; }
 
   .aw26-status {
-    font-family: 'AW26AlteHaas', sans-serif;
+    font-family: var(--font-body);
     font-weight: 400;
     font-size: 12px;
     letter-spacing: 0.1em;

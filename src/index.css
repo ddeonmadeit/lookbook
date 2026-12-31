@@ -1,5 +1,4 @@
-/* Google Fonts are loaded via <link> in index.html (with preconnect) instead of
-   a CSS @import, so the font stylesheet downloads in parallel with this bundle. */
+/* Every page is set in Overpass (loaded in src/main.tsx): see --font-knots below. */
 
 @tailwind base;
 @tailwind components;
@@ -46,8 +45,10 @@
     --sidebar-border: 30 20% 88%;
     --sidebar-ring: 30 10% 10%;
 
-    --font-display: 'Space Grotesk', sans-serif;
-    --font-body: 'Inter', sans-serif;
+    /* Overpass, for headings and text alike. The phone's own font only stands in while it loads. */
+    --font-knots: 'Overpass Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: var(--font-knots);
+    --font-body: var(--font-knots);
   }
 
   /* Admin-panel-only dark mode: a genuine dark brown, not near-black gray.

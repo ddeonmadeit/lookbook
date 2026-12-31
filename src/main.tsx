@@ -1,5 +1,9 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+// The site's font: Overpass (SIL Open Font License), served from this site. The browser downloads only
+// the parts a page needs (Latin, accented Latin, symbols…), and the italic only where text is italic.
+import "@fontsource-variable/overpass/wght.css";
+import "@fontsource-variable/overpass/wght-italic.css";
 import "./index.css";
 
 // Force HTTPS in production. Plain HTTP lets networks (carriers, public
