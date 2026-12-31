@@ -132,9 +132,6 @@ const opinionsPage = () =>
 export default defineConfig(({ mode }) => ({
   base: BASE,
   build: {
-    // Fonts are always their own files, however small: the security policy in index.html lets fonts load
-    // from this site only, which rules out fonts tucked inside the stylesheet.
-    assetsInlineLimit: (file: string) => (file.endsWith(".woff2") ? false : undefined),
     rollupOptions: {
       output: {
         // Big, rarely-changing libraries get their own long-cached chunks so
