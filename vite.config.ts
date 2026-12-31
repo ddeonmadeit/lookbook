@@ -168,7 +168,13 @@ export default defineConfig(({ mode }) => ({
         // The admin app's icons are only needed by the owner; don't make every shopper download them.
         // Nor the NYE page's link-preview image, which only chat apps fetch.
         // Nor the full-size app icon (fetched by the phone only when installing) or the email logo.
-        globIgnores: ["**/admin-*.png", "og.png", "**/nye/og.png", "**/knots-3rd-space/og.png", "**/pwa-512.png", "**/logo-email.png"],
+        // Of Overpass, only the main (Latin) file: accented letters, symbols, other alphabets and
+        // italics load if a page needs them.
+        globIgnores: [
+          "**/admin-*.png", "og.png", "**/nye/og.png", "**/knots-3rd-space/og.png", "**/pwa-512.png", "**/logo-email.png",
+          "**/overpass-*-italic-*.woff2", "**/overpass-latin-ext-*.woff2", "**/overpass-extra-*.woff2",
+          "**/overpass-cyrillic-*.woff2", "**/overpass-vietnamese-*.woff2",
+        ],
         skipWaiting: true,
         clientsClaim: true,
       },
