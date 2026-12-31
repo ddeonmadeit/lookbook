@@ -1,4 +1,17 @@
-/* Every page is set in Overpass (loaded in src/main.tsx): see --font-knots below. */
+/* Every page is set in Overpass (loaded in src/main.tsx), with its numbers in Squid Boy: see
+   --font-knots below. */
+
+/* Squid Boy Thin (© 2022 Midnight Grim LLC), for the digits 0–9 only: the file holds nothing else, so
+   everything that isn't a digit stays Overpass. Its strokes match Overpass's at the weights the site uses
+   (400–700), and it's scaled so its figures stand as tall as Overpass's. */
+@font-face {
+  font-family: "Knots Numbers";
+  src: url("./assets/fonts/squid-boy/squid-boy-digits-thin.woff2") format("woff2");
+  font-weight: 100 900;
+  unicode-range: U+30-39;
+  size-adjust: 109.5%;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -45,8 +58,9 @@
     --sidebar-border: 30 20% 88%;
     --sidebar-ring: 30 10% 10%;
 
-    /* Overpass, for headings and text alike. The phone's own font only stands in while it loads. */
-    --font-knots: 'Overpass Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    /* Overpass, for headings and text alike, with numbers in Squid Boy ("Knots Numbers" above). The
+       phone's own font only stands in while they load. */
+    --font-knots: 'Knots Numbers', 'Overpass Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     --font-display: var(--font-knots);
     --font-body: var(--font-knots);
   }
