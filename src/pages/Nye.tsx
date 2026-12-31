@@ -16,6 +16,7 @@ import {
   countdownParts,
   currentPrice,
   dollars,
+  isLinkRelease,
   linesLabel,
   maxQuantity,
   pad2,
@@ -33,6 +34,7 @@ import {
   forgetGuestCode,
   joinGuestList,
   takeGuestCode,
+  takeLinkCode,
   tickets,
 } from "@/lib/nyeApi";
 
@@ -481,6 +483,8 @@ const Nye = () => {
   const ticketRef = useRef<HTMLDivElement>(null);
   // The free guest list: only for someone who came from the owner's secret link.
   const [guestCode] = useState(takeGuestCode);
+  // The owner's secret ticket links (?access=<code>): the server decides what a code opens.
+  const [linkCode] = useState(takeLinkCode);
   const [guest, setGuest] = useState<GuestStatus | null>(null);
   const [guestJoined, setGuestJoined] = useState<{ ticket: NyeTicket; already: boolean } | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
@@ -515,14 +519,14 @@ const Nye = () => {
   }, [after]);
 
   const refresh = useCallback(async () => {
-    const { data, error } = await tickets<Availability>({ action: "availability" });
+    const { data, error } = await tickets<Availability>({ action: "availability", ...(linkCode ? { link: linkCode } : {}) });
     if (error || !data || typeof data.price !== "number") {
       setFailed(true);
       return;
     }
     setFailed(false);
     setAvailability(data);
-  }, []);
+  }, [linkCode]);
 
   // What's on sale, kept fresh while the page is open and on screen.
   useEffect(() => {
@@ -641,6 +645,8 @@ const Nye = () => {
       action: "checkout",
       quantity,
       return_url: `${window.location.origin}/nye/`,
+      // Only while the page is showing the link's release, so nobody pays a price they weren't shown.
+      ...(linkCode && isLinkRelease(availability?.current) ? { link: linkCode } : {}),
     });
     setStarting(false);
     if (error || !data?.client_secret) {

@@ -128,6 +128,20 @@ order stores what it was sold at). On 31 Dec the third release went from 66
 tickets to 25 (the 5 at $30 among them) and its other 41 became the fourth
 release at $90. Places already held for people paying at that moment were kept,
 so the third release can end a little over 25.
+
+**Secret ticket links** (from 31 Dec, when every public release was marked
+sold out): links the owner sends, `knotsss.com/nye/?access=<code>`, that sell
+tickets at an earlier release's price to whoever has one: **$40 third-release
+tickets (3)** and **$20 second-release tickets (5)**. With a link, the page
+shows just that link's release while it has tickets; after that, the same as
+everyone else. Their tickets come out of the fourth release's places, so the
+event's total doesn't change, and orders keep the ids `link-40` and `link-20`.
+Like the guest list's link, each code is made at random by the database
+(`guest_list_links`, events `nye-2026-link-40` and `nye-2026-link-20`, where
+`max_guests` is how many tickets the link sells), never in the code or this
+repo. The page takes it out of the address bar straight away. The NYE panel
+shows each link (copy button), how many it has sold, and can swap its code for
+a new one, which stops the old link. A wrong code just gets the normal page.
 The page never shows — or is even sent — how many tickets there are or how
 many are left: just each release's price and whether it's on sale, still to
 come, or sold out. Buyers can take as many as they like in one order (up to
@@ -165,8 +179,9 @@ on the page in `src/lib/nye.ts`.
 
 **Marking releases sold out by hand:** `public/nye/controls.json` lists
 releases to switch off by id (`"sold_out": ["second"]` stops the $40 third
-release, and the $90 one goes on sale), or `"all_sold_out": true`
-for everything. A switched-off release shows as sold out and can't be bought,
+release, and the $90 one goes on sale; `"link-40"` or `"link-20"` stops a
+secret link), or `"all_sold_out": true` for everything, the links included.
+Since 31 Dec every public release is listed, so only the secret links sell. A switched-off release shows as sold out and can't be bought,
 however many are left, and the next one goes on sale. Push the change to the
 live branch and it applies within about a minute (the function re-reads it
 every 15 seconds; if the site can't be reached it keeps the last switches it

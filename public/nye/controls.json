@@ -1,5 +1,10 @@
 {
-  "about": "Owner's switches for knotsss.com/nye. Releases listed in sold_out show as sold out and can't be bought, however many are left; all_sold_out does that for every release. Remove an id to put that release back on sale. Release ids: first (the second release, $20), second (the third release, $40), third (the fourth release, $90); early is the $10 first release, which has no tickets and always shows as sold out. Changes go live about a minute after they're pushed to the live branch.",
-  "sold_out": [],
+  "about": "Owner's switches for knotsss.com/nye. Releases listed in sold_out show as sold out and can't be bought, however many are left; all_sold_out does that for every release and stops the secret links too. Remove an id to put that release back on sale. Release ids: first (the second release, $20), second (the third release, $40), third (the fourth release, $90); early is the $10 first release, which has no tickets and always shows as sold out. The owner's secret ticket links: link-40 (the $40 link) and link-20 (the $20 link); listed here, a link shows the same page as everyone else. Changes go live about a minute after they're pushed to the live branch.",
+  "sold_out": [
+    "early",
+    "first",
+    "second",
+    "third"
+  ],
   "all_sold_out": false
 }

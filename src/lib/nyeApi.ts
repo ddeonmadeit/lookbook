@@ -40,46 +40,71 @@ const CODE = /^[A-Za-z0-9_-]{24,64}$/;
 /** The guest list, as the server tells someone with the link. */
 export type GuestStatus = "open" | "full" | "closed";
 
-export function forgetGuestCode() {
+function forget(key: string) {
   try {
-    sessionStorage.removeItem(GUEST_KEY);
+    sessionStorage.removeItem(key);
   } catch {
     // storage blocked: nothing was kept
   }
 }
 
+export function forgetGuestCode() {
+  forget(GUEST_KEY);
+}
+
 /**
- * The secret code, if this visit came from the guest list link. It's taken out
- * of the address bar straight away, so sharing the page (or a screenshot of
- * it) doesn't pass it on and nothing else the page loads sees it, and kept for
- * this tab only, so reloading still works.
+ * A secret code from a link's `param`, taken out of the address bar straight
+ * away, so sharing the page (or a screenshot of it) doesn't pass it on and
+ * nothing else the page loads sees it, and kept for this tab only (`key`), so
+ * reloading still works. Null if there's no code, or it isn't one.
  */
-export function takeGuestCode(): string | null {
+function takeCode(param: string, key: string): string | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
-  const fromLink = params.get(GUEST_PARAM);
+  const fromLink = params.get(param);
   if (fromLink !== null) {
-    params.delete(GUEST_PARAM);
+    params.delete(param);
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
   }
   let kept: string | null = null;
   try {
-    kept = sessionStorage.getItem(GUEST_KEY);
+    kept = sessionStorage.getItem(key);
   } catch {
     // storage blocked: only the link itself counts
   }
   const code = (fromLink ?? kept ?? "").trim();
   if (!CODE.test(code)) {
-    forgetGuestCode();
+    forget(key);
     return null;
   }
   try {
-    sessionStorage.setItem(GUEST_KEY, code);
+    sessionStorage.setItem(key, code);
   } catch {
     // private browsing: fine until the page is reloaded
   }
   return code;
+}
+
+/** The secret code, if this visit came from the guest list link. */
+export function takeGuestCode(): string | null {
+  return takeCode(GUEST_PARAM, GUEST_KEY);
+}
+
+// ---------- The secret ticket links ----------
+//
+// knotsss.com/nye/?access=<code>: the owner's secret links to tickets at an
+// earlier release's price ($40, $20). The page passes the code on; the server
+// offers just that link's release while it has tickets, and otherwise the page
+// everyone sees, so a wrong code gives nothing away.
+
+/** The ticket links' query parameter. */
+export const LINK_PARAM = "access";
+const LINK_KEY = "knots-nye-access";
+
+/** A ticket link's secret code, if this visit came from one (kept for the tab, like the guest list's). */
+export function takeLinkCode(): string | null {
+  return takeCode(LINK_PARAM, LINK_KEY);
 }
 
 /** Whether the code opens the guest list: its status, null if it doesn't, "error" if the server couldn't be asked. */

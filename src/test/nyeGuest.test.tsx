@@ -5,7 +5,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 
 import NyeGuestPanel from "@/components/NyeGuestPanel";
-import { GUEST_FORM_ID, checkGuestList, joinGuestList, takeGuestCode } from "@/lib/nyeApi";
+import { GUEST_FORM_ID, checkGuestList, joinGuestList, takeGuestCode, takeLinkCode } from "@/lib/nyeApi";
 
 const CODE = "FictionalTestCodeFictional123456";
 
@@ -47,6 +47,25 @@ describe("the guest list link", () => {
 
   it("no link, nothing kept: no code", () => {
     expect(takeGuestCode()).toBeNull();
+  });
+});
+
+describe("the $40 link", () => {
+  it("takes its code out of the address bar and remembers it for the tab, apart from the guest list's", () => {
+    window.history.replaceState(null, "", `/nye/?access=${CODE}&utm_source=ig`);
+    expect(takeLinkCode()).toBe(CODE);
+    expect(window.location.search).toBe("?utm_source=ig");
+    expect(takeLinkCode()).toBe(CODE);
+    expect(takeGuestCode()).toBeNull();
+  });
+
+  it("ignores anything that isn't a code, and a guest list link isn't one", () => {
+    window.history.replaceState(null, "", "/nye/?access=%3Cscript%3E");
+    expect(takeLinkCode()).toBeNull();
+    expect(window.location.search).toBe("");
+    window.history.replaceState(null, "", `/nye/?guest=${CODE}`);
+    expect(takeLinkCode()).toBeNull();
+    expect(window.location.search).toBe(`?guest=${CODE}`);
   });
 });
 
