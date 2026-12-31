@@ -29,12 +29,13 @@ export interface Tier {
 
 /**
  * The releases as shown before the server answers. The ids are the server's, which orders keep, so
- * "first" is the $20 second release and "second" the $40 third (see nye-tickets).
+ * "first" is the $20 second release, "second" the $40 third and "third" the $90 fourth (see nye-tickets).
  */
 export const NYE_TIERS: Tier[] = [
   { id: "early", name: "First release", price: 10, status: "sold-out" },
   { id: "first", name: "Second release", price: 20, status: "sold-out" },
-  { id: "second", name: "Third release", price: 40, status: "on-sale" },
+  { id: "second", name: "Third release", price: 40, status: "sold-out" },
+  { id: "third", name: "Fourth release", price: 90, status: "on-sale" },
 ];
 
 /**
@@ -47,7 +48,7 @@ export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
 export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 11;
+export const NYE_VERSION = 12;
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {
