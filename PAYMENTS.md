@@ -129,8 +129,8 @@ tickets to 25 (the 5 at $30 among them) and its other 41 became the fourth
 release at $90. Places already held for people paying at that moment were kept,
 so the third release can end a little over 25.
 
-**Secret ticket links** (from 31 Dec, when every public release was marked
-sold out): links the owner sends, `knotsss.com/nye/?access=<code>`, that sell
+**Secret ticket links** (from 31 Dec, when the $20 and $40 releases were
+marked sold out): links the owner sends, `knotsss.com/nye/?access=<code>`, that sell
 tickets at an earlier release's price to whoever has one: **$40 third-release
 tickets (3)** and **$20 second-release tickets (5)**. With a link, the page
 shows just that link's release while it has tickets; after that, the same as
@@ -181,7 +181,8 @@ on the page in `src/lib/nye.ts`.
 releases to switch off by id (`"sold_out": ["second"]` stops the $40 third
 release, and the $90 one goes on sale; `"link-40"` or `"link-20"` stops a
 secret link), or `"all_sold_out": true` for everything, the links included.
-Since 31 Dec every public release is listed, so only the secret links sell. A switched-off release shows as sold out and can't be bought,
+Since 31 Dec the first three releases are listed, so the public can only buy the
+$90 fourth release; the $40 and $20 tickets are sold only through the secret links. A switched-off release shows as sold out and can't be bought,
 however many are left, and the next one goes on sale. Push the change to the
 live branch and it applies within about a minute (the function re-reads it
 every 15 seconds; if the site can't be reached it keeps the last switches it
