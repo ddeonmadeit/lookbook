@@ -5,7 +5,19 @@ import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Loader2
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { localPhone, phoneMatches } from "@/lib/contacts";
-import { type Availability, NYE_CODES, NYE_TICKET_ITEMS, NYE_TIERS, codeOf, isOutdated, tiersOf, ticketCount, ticketRef } from "@/lib/nye";
+import {
+  type Availability,
+  NYE_CODES,
+  NYE_LINKS,
+  NYE_TICKET_ITEMS,
+  NYE_TIERS,
+  codeOf,
+  isLinkRelease,
+  isOutdated,
+  tiersOf,
+  ticketCount,
+  ticketRef,
+} from "@/lib/nye";
 
 const projectRef = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split(".")[0];
 const LINK = "https://knotsss.com/nye";
@@ -13,6 +25,9 @@ const LINK = "https://knotsss.com/nye";
 /** The free guest list: people with the secret link, kept in event_rsvps. */
 const GUEST_LIST = "nye-2026-guests";
 const guestLinkOf = (code: string) => `${LINK}/?guest=${code}`;
+/** The owner's secret ticket links, by their row in guest_list_links (code, and max_guests: how many tickets). */
+const TICKET_LINKS = NYE_LINKS.map((l) => ({ ...l, event: `nye-2026-${l.id}` }));
+const ticketLinkOf = (code: string) => `${LINK}/?access=${code}`;
 /** A new secret code: 24 random bytes, as 32 URL-safe characters. */
 const newGuestCode = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -29,7 +44,7 @@ const newGuestCode = () => {
 const RELEASE_SIZE: Record<string, number> = { early: 0, first: 50, second: 25, third: 41 };
 const LAST_RELEASE = NYE_TIERS[NYE_TIERS.length - 1].id;
 /** As the function counts them: a ticket from a release that's gone (the old $40 "final") counts as the last. */
-const releaseOf = (tier?: string) => (NYE_TIERS.some((t) => t.id === tier) ? tier : LAST_RELEASE);
+const releaseOf = (tier?: string) => (isLinkRelease(tier) || NYE_TIERS.some((t) => t.id === tier) ? tier : LAST_RELEASE);
 // How long a place is held for someone paying (Stripe's 30-minute session, plus slack).
 const HOLD_MS = 33 * 60_000;
 
@@ -178,6 +193,7 @@ const NyeTicketsPanel = () => {
   const [switchedOff, setSwitchedOff] = useState<string[] | null>(null);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [guestLink, setGuestLink] = useState<{ code: string; max_guests: number } | null>(null);
+  const [ticketLinks, setTicketLinks] = useState<Record<string, { code: string; max_guests: number }>>({});
 
   const load = useCallback(async () => {
     const [tickets, guestRows, link] = await Promise.all([
@@ -188,10 +204,26 @@ const NyeTicketsPanel = () => {
         .in("status", ["paid", "fulfilled", "refunded", "pending"])
         .order("created_at", { ascending: false }),
       supabase.from("event_rsvps").select("id,name,phone,instagram,created_at,checked_in_at").eq("event", GUEST_LIST).order("created_at"),
-      supabase.from("guest_list_links").select("code,max_guests").eq("event", GUEST_LIST).maybeSingle(),
+      supabase
+        .from("guest_list_links")
+        .select("event,code,max_guests")
+        .in("event", [GUEST_LIST, ...TICKET_LINKS.map((l) => l.event)]),
     ]);
     if (!guestRows.error) setGuests((guestRows.data as Guest[]) ?? []);
-    if (!link.error) setGuestLink(link.data ?? null);
+    if (!link.error) {
+      const rows = (link.data ?? []) as Array<{ event: string; code: string; max_guests: number }>;
+      const pick = (event: string) => {
+        const row = rows.find((r) => r.event === event);
+        return row ? { code: row.code, max_guests: row.max_guests } : null;
+      };
+      setGuestLink(pick(GUEST_LIST));
+      const found: Record<string, { code: string; max_guests: number }> = {};
+      for (const l of TICKET_LINKS) {
+        const row = pick(l.event);
+        if (row) found[l.id] = row;
+      }
+      setTicketLinks(found);
+    }
     const { data, error } = tickets;
     if (error) return;
     const rows = (data as unknown as TicketOrder[]) ?? [];
@@ -239,7 +271,8 @@ const NyeTicketsPanel = () => {
       .then((r) => (r.ok ? r.json() : null))
       .then((c: { sold_out?: string[]; all_sold_out?: boolean } | null) => {
         if (!c) return setSwitchedOff([]);
-        setSwitchedOff(c.all_sold_out ? NYE_TIERS.map((t) => t.id) : (c.sold_out ?? []).filter((id) => NYE_TIERS.some((t) => t.id === id)));
+        const ids = [...NYE_TIERS.map((t) => t.id), ...NYE_LINKS.map((l) => l.id)];
+        setSwitchedOff(c.all_sold_out ? ids : (c.sold_out ?? []).filter((id) => ids.includes(id)));
       })
       .catch(() => setSwitchedOff(null));
   }, []);
@@ -268,14 +301,18 @@ const NyeTicketsPanel = () => {
     o.items.filter((it) => releaseOf(it.tier) === id).reduce((m, it) => m + (Number(it.quantity) || 0), 0);
   // Sold per release, from the orders themselves (refunds don't count).
   const status = live && !isOutdated(live) ? tiersOf(live) : null;
+  // Tickets sold through each secret link. They take the last release's places, so they're counted there too.
+  const soldVia = (id: string) => valid.reduce((n, o) => n + inRelease(o, id), 0);
+  const linkSold = NYE_LINKS.reduce((n, l) => n + soldVia(l.id), 0);
   const releases = NYE_TIERS.map((t) => ({
     ...t,
     capacity: RELEASE_SIZE[t.id] ?? 0,
-    taken: valid.reduce((n, o) => n + inRelease(o, t.id), 0),
+    taken: valid.reduce((n, o) => n + inRelease(o, t.id), 0) + (t.id === LAST_RELEASE ? linkSold : 0),
+    viaLink: t.id === LAST_RELEASE ? linkSold : 0,
     onSale: status?.find((x) => x.id === t.id)?.status === "on-sale",
   }));
   const releasesOf = (o: TicketOrder) =>
-    NYE_TIERS.map((t) => {
+    [...NYE_TIERS, ...NYE_LINKS].map((t) => {
       const n = inRelease(o, t.id);
       return n ? `${n} × ${t.name}` : "";
     })
@@ -340,6 +377,19 @@ const NyeTicketsPanel = () => {
     setGuestLink({ ...guestLink, code });
     if (await copyText(guestLinkOf(code))) toast.success("New link copied", { description: "The old one no longer works." });
     else toast.success("New link made — the old one no longer works", { description: guestLinkOf(code) });
+  };
+
+  /** A new code for a ticket link: the old one stops working at once; tickets already bought stay. */
+  const replaceTicketLink = async (l: (typeof TICKET_LINKS)[number]) => {
+    const current = ticketLinks[l.id];
+    if (!current) return;
+    if (!window.confirm(`Make a new ${l.label}?\n\nThe old link stops working straight away. Tickets already bought stay as they are.`)) return;
+    const code = newGuestCode();
+    const { data, error } = await supabase.from("guest_list_links").update({ code }).eq("event", l.event).select("code").maybeSingle();
+    if (error || !data) return toast.error("Couldn't make a new link", { description: error?.message });
+    setTicketLinks((all) => ({ ...all, [l.id]: { ...current, code } }));
+    if (await copyText(ticketLinkOf(code))) toast.success("New link copied", { description: "The old one no longer works." });
+    else toast.success("New link made — the old one no longer works", { description: ticketLinkOf(code) });
   };
 
   const exportCsv = () => {
@@ -425,6 +475,7 @@ const NyeTicketsPanel = () => {
                 ) : (
                   <>
                     {t.taken} / {t.capacity}
+                    {t.viaLink ? ` (${t.viaLink} through the secret links)` : ""}
                     {t.taken >= t.capacity
                       ? " · sold out"
                       : switchedOff?.includes(t.id)
@@ -457,6 +508,62 @@ const NyeTicketsPanel = () => {
           </span>
         </p>
       ))}
+      {TICKET_LINKS.map((l) => {
+        const row = ticketLinks[l.id];
+        if (!row) return null;
+        const sold = soldVia(l.id);
+        return (
+          <div key={l.id} className="border border-border rounded-md p-3 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-body text-[12px] font-medium flex items-center gap-1.5">
+                  <Ticket className="w-4 h-4" /> {l.label}
+                </p>
+                <p className="font-body text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+                  A secret link to {l.what}, until {row.max_guests} are sold. Everyone else sees the releases as they
+                  are. Its tickets come out of the fourth release&apos;s places, so the total doesn&apos;t change.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 max-sm:h-10 flex-shrink-0"
+                onClick={async () => {
+                  const link = ticketLinkOf(row.code);
+                  if (await copyText(link)) toast.success(`${l.label} copied`, { description: link });
+                  else toast(link);
+                }}
+              >
+                <Copy className="w-4 h-4 sm:mr-1.5" />
+                <span className="hidden sm:inline">Copy link</span>
+                <span className="sr-only sm:hidden">Copy {l.label}</span>
+              </Button>
+            </div>
+            <div>
+              <div className="flex justify-between font-body text-[11px]">
+                <span>Sold through it</span>
+                <span className="text-muted-foreground">
+                  {sold} / {row.max_guests}
+                  {sold >= row.max_guests ? " · all gone" : switchedOff?.includes(l.id) ? " · switched off" : ""}
+                </span>
+              </div>
+              <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden" aria-hidden>
+                <div
+                  className="h-full bg-foreground transition-all"
+                  style={{ width: `${row.max_guests ? Math.min(100, (sold / row.max_guests) * 100) : 100}%` }}
+                />
+              </div>
+            </div>
+            <p className="font-body text-[11px] text-muted-foreground leading-relaxed">
+              Once they&apos;re gone, the link shows the same page as everyone else.{" "}
+              <button type="button" onClick={() => replaceTicketLink(l)} className="underline underline-offset-2 text-foreground">
+                Make a new link
+              </button>{" "}
+              if it gets passed around: the old one stops working.
+            </p>
+          </div>
+        );
+      })}
       {guestLink && (
         <div className="border border-border rounded-md p-3 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
@@ -511,7 +618,8 @@ const NyeTicketsPanel = () => {
       {switchedOff && (
         <p className="font-body text-[11px] text-muted-foreground">
           {switchedOff.length
-            ? `Marked sold out by you: ${NYE_TIERS.filter((t) => switchedOff.includes(t.id))
+            ? `Marked sold out by you: ${[...NYE_TIERS, ...NYE_LINKS]
+                .filter((t) => switchedOff.includes(t.id))
                 .map((t) => t.name)
                 .join(", ")}. `
             : ""}

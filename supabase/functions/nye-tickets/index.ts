@@ -73,12 +73,27 @@ const TIERS = [
  * Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30.
  * 8: the free guest list (secret link). 9: a first release of 50 instead of 34.
  * 10: $10 (sold out), $20, $30, as first, second and third release. 11: the third release $40.
- * 12: the third release stops at 25 tickets, then a fourth release at $90.
+ * 12: the third release stops at 25 tickets, then a fourth release at $90. 13: the owner's $40 and $20 links.
  */
-const VERSION = 12;
+const VERSION = 13;
 
 /** The free guest list; its secret code and size are in public.guest_list_links. */
 const GUEST_LIST = "nye-2026-guests";
+
+/**
+ * The owner's secret links, knotsss.com/nye/?access=<code> (from 31 Dec): tickets at an earlier
+ * release's price for whoever has one, after those releases sold out on the page. Each link's code and
+ * how many tickets it sells (max_guests) are in public.guest_list_links under its `event`. Their tickets
+ * come out of the last release's places, so the event's total doesn't change. A link's release id in the
+ * owner's switches stops it ("all_sold_out" stops them too).
+ */
+const LINKS = [
+  { event: "nye-2026-link-40", release: { id: "link-40", name: "Third release", price: 40 } },
+  { event: "nye-2026-link-20", release: { id: "link-20", name: "Second release", price: 20 } },
+] as const;
+type Link = (typeof LINKS)[number];
+/** A secret link, as a code opens it: which one, and how many tickets it sells. */
+type LinkAccess = { link: Link; size: number };
 
 /** The owner's sold-out switches, published with the site. */
 const CONTROLS_URL = "https://knotsss.com/nye/controls.json";
@@ -129,10 +144,15 @@ interface TicketOrder {
   payment_id: string | null;
 }
 
-type Usage = Record<TierId, number>;
-const emptyUsage = (): Usage => Object.fromEntries(TIERS.map((t) => [t.id, 0])) as Usage;
-const tierOf = (it: TicketItem): TierId =>
-  (TIERS.find((t) => t.id === it.tier)?.id ?? TIERS[TIERS.length - 1].id) as TierId;
+/** A release's id, or a secret link's ("link-40") for tickets bought through it. */
+type ReleaseId = TierId | Link["release"]["id"];
+/** What an order line is sold as. */
+type Release = { readonly id: ReleaseId; readonly name: string; readonly price: number };
+type Usage = Record<ReleaseId, number>;
+const RELEASE_IDS: ReleaseId[] = [...TIERS.map((t) => t.id), ...LINKS.map((l) => l.release.id)];
+const emptyUsage = (): Usage => Object.fromEntries(RELEASE_IDS.map((id) => [id, 0])) as Usage;
+const tierOf = (it: TicketItem): ReleaseId =>
+  RELEASE_IDS.find((id) => id === it.tier) ?? TIERS[TIERS.length - 1].id;
 
 /** Tickets per release across some orders. */
 function usage(orders: TicketOrder[]): Usage {
@@ -145,9 +165,20 @@ const isSold = (o: TicketOrder) => o.status === "paid" || o.status === "fulfille
 const isFreshHold = (o: TicketOrder, now: number) =>
   o.status === "pending" && now - Date.parse(o.created_at) < HOLD_MS;
 
-/** Places a release has left for sale: none if it's full or switched off. */
+/** The release the secret links' tickets come out of: the last. */
+const SHARED = TIERS[TIERS.length - 1];
+const NO_SWITCHES = new Set<string>();
+
+/** Places the last release has free: its size, less its own tickets and every link's. */
+const sharedFree = (used: Usage) => SHARED.capacity - used[SHARED.id] - LINKS.reduce((n, l) => n + used[l.release.id], 0);
+
+/** Places a release has left for sale: none if it's full or switched off. The last shares its places with the links. */
 const openPlaces = (tier: (typeof TIERS)[number], used: Usage, off: Set<string>) =>
-  off.has(tier.id) ? 0 : Math.max(0, tier.capacity - used[tier.id]);
+  off.has(tier.id) ? 0 : Math.max(0, tier.id === SHARED.id ? sharedFree(used) : tier.capacity - used[tier.id]);
+
+/** Places a secret link has left: its own size, and never more than the last release has free. */
+const linkPlaces = ({ link, size }: LinkAccess, used: Usage, off: Set<string>) =>
+  off.has(link.release.id) ? 0 : Math.max(0, Math.min(size - used[link.release.id], sharedFree(used)));
 
 /** Fills an order from the earliest release with places left. Null if it doesn't fit. */
 function allocate(quantity: number, used: Usage, off: Set<string>) {
@@ -180,7 +211,7 @@ async function switchedOff(now = Date.now()): Promise<Set<string>> {
     let off = new Set<string>();
     if (res.ok) {
       const raw = (await res.json()) as { sold_out?: unknown; all_sold_out?: unknown };
-      const ids = TIERS.map((t) => t.id as string);
+      const ids = RELEASE_IDS as string[];
       if (raw?.all_sold_out === true) off = new Set(ids);
       else if (Array.isArray(raw?.sold_out)) off = new Set(raw.sold_out.filter((x): x is string => ids.includes(x as string)));
     } else if (res.status !== 404) {
@@ -307,13 +338,29 @@ function availability(orders: TicketOrder[], now: number, off: Set<string>) {
   };
 }
 
+/** What someone with a secret link sees while it has tickets: its release alone. No counts, as for everyone. */
+function linkAvailability(now: number, { link, size }: LinkAccess) {
+  const { id, name, price } = link.release;
+  return {
+    version: VERSION,
+    name: EVENT.name,
+    currency: EVENT.currency.toUpperCase(),
+    price,
+    current: id,
+    sold_out: false,
+    max_per_order: size,
+    tiers: [{ id, name, price, status: "on-sale" }],
+    on_sale: now < Date.parse(EVENT.salesEnd),
+  };
+}
+
 function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 /** "2 × Second release, 1 × Third release" */
 function tierSummary(items: TicketItem[]) {
-  return TIERS.map((t) => {
+  return [...TIERS, ...LINKS.map((l) => l.release)].map((t) => {
     const n = items.filter((it) => tierOf(it) === t.id).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
     return n ? `${n} × ${t.name}` : "";
   })
@@ -385,17 +432,37 @@ async function sendTicketEmail(db: SupabaseClient, order: PaidOrder) {
  * it — so two people can never both get the last place in a release. Losing
  * that race just means trying again against the new numbers.
  */
-async function hold(db: SupabaseClient, stripe: Stripe, quantity: number, now: number, off: Set<string>) {
+async function hold(
+  db: SupabaseClient,
+  stripe: Stripe,
+  quantity: number,
+  now: number,
+  off: Set<string>,
+  /** Bought through a secret link: only its release is sold then. */
+  link: LinkAccess | null = null,
+) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const before = await ticketOrders(db);
     await settleStaleHolds(db, stripe, before, now);
     const live = before.filter((o) => o.status !== "cancelled");
     const used = usage(live);
-    const lines = allocate(quantity, used, off);
-    if (!lines) {
+    let lines: Array<{ tier: Release; quantity: number }>;
+    if (link !== null) {
       // Never say how many are left.
-      const left = TIERS.reduce((n, t) => n + openPlaces(t, used, off), 0);
-      return { error: left === 0 ? "Sold out." : "There aren't that many tickets left — try fewer." } as const;
+      const left = linkPlaces(link, used, off);
+      const price = `$${link.link.release.price}`;
+      if (quantity > left) {
+        return { error: left === 0 ? `The ${price} tickets have all gone.` : `There aren't that many ${price} tickets left — try fewer.` } as const;
+      }
+      lines = [{ tier: link.link.release, quantity }];
+    } else {
+      const allocated = allocate(quantity, used, off);
+      if (!allocated) {
+        // Never say how many are left.
+        const left = TIERS.reduce((n, t) => n + openPlaces(t, used, off), 0);
+        return { error: left === 0 ? "Sold out." : "There aren't that many tickets left — try fewer." } as const;
+      }
+      lines = allocated;
     }
 
     const total = lines.reduce((n, l) => n + l.tier.price * l.quantity, 0);
@@ -433,7 +500,14 @@ async function hold(db: SupabaseClient, stripe: Stripe, quantity: number, now: n
       return o.status === "pending" && (at < mine.at || (at === mine.at && o.id < mine.id));
     });
     const usedAhead = usage(ahead);
-    if (lines.every((l) => usedAhead[l.tier.id] + l.quantity <= l.tier.capacity)) {
+    const fits =
+      link !== null
+        ? linkPlaces(link, usedAhead, NO_SWITCHES) >= quantity
+        : lines.every((l) => {
+            const tier = TIERS.find((t) => t.id === l.tier.id);
+            return tier !== undefined && openPlaces(tier, usedAhead, NO_SWITCHES) >= l.quantity;
+          });
+    if (fits) {
       return { order: order as { id: string }, lines, total } as const;
     }
     await db.from("orders").update({ status: "cancelled" }).eq("id", order.id);
@@ -567,6 +641,22 @@ async function guestLink(db: SupabaseClient, code: unknown): Promise<GuestLink |
   return (data as GuestLink | null) ?? null;
 }
 
+/** The secret link `code` opens, and how many tickets it sells; null for any other code (or none). */
+async function linkFor(db: SupabaseClient, code: unknown): Promise<LinkAccess | null> {
+  const c = String(code ?? "");
+  if (!/^[A-Za-z0-9_-]{24,64}$/.test(c)) return null;
+  const { data, error } = await db
+    .from("guest_list_links")
+    .select("event,max_guests")
+    .in("event", LINKS.map((l) => l.event))
+    .eq("code", c)
+    .maybeSingle();
+  if (error) throw error;
+  const row = data as { event: string; max_guests: number } | null;
+  const link = row && LINKS.find((l) => l.event === row.event);
+  return link ? { link, size: Number(row.max_guests) || 0 } : null;
+}
+
 /** How many are on the guest list (counting only those who put their name down by `upTo`, if given). */
 async function guestCount(db: SupabaseClient, upTo?: string) {
   let q = db.from("event_rsvps").select("id", { count: "exact", head: true }).eq("event", GUEST_LIST);
@@ -656,6 +746,8 @@ Deno.serve(async (req) => {
       session_id?: string;
       /** The guest list: the secret code from the link, and who's joining. */
       code?: string;
+      /** The secret code from one of the owner's ticket links. */
+      link?: string;
       name?: string;
       phone?: string;
       instagram?: string;
@@ -667,16 +759,22 @@ Deno.serve(async (req) => {
       const registering = wallets(stripe);
       const runtime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
       if (runtime) runtime.waitUntil(registering);
-      const [orders, off] = await Promise.all([ticketOrders(db), switchedOff(now)]);
+      const [orders, off, link] = await Promise.all([ticketOrders(db), switchedOff(now), linkFor(db, body.link)]);
       await settleStaleHolds(db, stripe, orders, now);
-      return json(availability(orders.filter((o) => o.status !== "cancelled"), now, off));
+      const live = orders.filter((o) => o.status !== "cancelled");
+      // With a secret link: just its release while it has tickets; after that, what everyone sees.
+      if (link && linkPlaces(link, usage(live), off) > 0) return json(linkAvailability(now, link));
+      return json(availability(live, now, off));
     }
 
     if (body.action === "checkout") {
       if (now >= Date.parse(EVENT.salesEnd)) return json({ error: "Ticket sales have closed." }, 410);
       const quantity = Math.floor(Number(body.quantity));
-      if (!Number.isFinite(quantity) || quantity < 1 || quantity > MAX_PER_ORDER) {
-        return json({ error: `Choose between 1 and ${MAX_PER_ORDER} tickets.` }, 400);
+      // Through a secret link (the page sends its code only while it's showing that link's release).
+      const link = await linkFor(db, body.link);
+      const most = link ? link.size : MAX_PER_ORDER;
+      if (!Number.isFinite(quantity) || quantity < 1 || quantity > most) {
+        return json({ error: `Choose between 1 and ${most} tickets.` }, 400);
       }
       // Only ever send the buyer back to our own site.
       const origin = req.headers.get("origin");
@@ -685,7 +783,7 @@ Deno.serve(async (req) => {
       }
 
       const [off] = await Promise.all([switchedOff(now), wallets(stripe)]);
-      const held = await hold(db, stripe, quantity, now, off);
+      const held = await hold(db, stripe, quantity, now, off, link);
       if ("error" in held) return json({ error: held.error }, 409);
       const { order, lines, total } = held;
 

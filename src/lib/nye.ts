@@ -48,7 +48,19 @@ export const NYE_CODES = [{ code: "NaughtySoldier", off: "15% off" }];
 export const codeOf = (o: { notes?: string | null }) => /·\s*code\s+(.+?)\s*$/.exec(o.notes ?? "")?.[1] ?? null;
 
 /** The version of the nye-tickets function this page is built for. */
-export const NYE_VERSION = 12;
+export const NYE_VERSION = 13;
+
+/**
+ * The owner's secret ticket links (knotsss.com/nye/?access=<code>), by what the server calls their
+ * tickets: $40 third-release and $20 second-release tickets, sold apart from the public releases.
+ */
+export const NYE_LINKS = [
+  { id: "link-40", name: "Third release ($40 link)", label: "$40 link", price: 40, what: "third-release tickets at $40" },
+  { id: "link-20", name: "Second release ($20 link)", label: "$20 link", price: 20, what: "second-release tickets at $20" },
+];
+
+/** Whether a release id is one of the secret links'. */
+export const isLinkRelease = (id?: string | null) => NYE_LINKS.some((l) => l.id === id);
 
 /** A release as the server reports it. Older versions sent counts instead of a status. */
 interface ServerTier {

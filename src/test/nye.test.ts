@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   type Availability,
   NYE_CODES,
+  NYE_LINKS,
   NYE_MIDNIGHT,
   NYE_TIERS,
   NYE_VERSION,
@@ -9,6 +10,7 @@ import {
   countdownParts,
   currentPrice,
   dollars,
+  isLinkRelease,
   isOutdated,
   isTicketOrder,
   linesLabel,
@@ -33,6 +35,56 @@ const avail = (statuses: [Status, Status, Status, Status] = ["sold-out", "on-sal
   tiers: NYE_TIERS.map((t, i) => ({ id: t.id, name: t.name, price: t.price, status: statuses[i] })),
   on_sale: true,
   ...over,
+});
+
+describe("the secret ticket links", () => {
+  // What the server answers someone with the owner's $40 link while it has tickets.
+  const link = (id: string, name: string, price: number, size: number): Availability => ({
+    version: NYE_VERSION,
+    price,
+    current: id,
+    sold_out: false,
+    currency: "AUD",
+    max_per_order: size,
+    tiers: [{ id, name, price, status: "on-sale" }],
+    on_sale: true,
+  });
+  const forty = link("link-40", "Third release", 40, 3);
+  const twenty = link("link-20", "Second release", 20, 5);
+
+  it("shows only the link's release, on sale, at its price, up to the link's size", () => {
+    expect(tiersOf(forty)).toEqual([{ id: "link-40", name: "Third release", price: 40, status: "on-sale" }]);
+    expect(currentPrice(tiersOf(forty))).toBe(40);
+    expect(maxQuantity(forty)).toBe(3);
+    expect(tiersOf(twenty)).toEqual([{ id: "link-20", name: "Second release", price: 20, status: "on-sale" }]);
+    expect(currentPrice(tiersOf(twenty))).toBe(20);
+    expect(maxQuantity(twenty)).toBe(5);
+    expect(tierLine(tiersOf(twenty)[0])).toBe("On sale now");
+    expect(saleState(twenty, false, NYE_MIDNIGHT - 60_000)).toBe("on-sale");
+    expect(isOutdated(forty)).toBe(false);
+  });
+
+  it("closes at midnight like every other ticket", () => {
+    expect(saleState(forty, false, NYE_MIDNIGHT)).toBe("closed");
+    expect(saleState({ ...twenty, on_sale: false }, false, NYE_MIDNIGHT - 60_000)).toBe("closed");
+  });
+
+  it("are told apart from the public releases", () => {
+    expect(NYE_LINKS.map((l) => [l.id, l.price])).toEqual([
+      ["link-40", 40],
+      ["link-20", 20],
+    ]);
+    expect(isLinkRelease("link-40")).toBe(true);
+    expect(isLinkRelease("link-20")).toBe(true);
+    for (const t of NYE_TIERS) expect(isLinkRelease(t.id)).toBe(false);
+    expect(isLinkRelease(null)).toBe(false);
+    expect(isLinkRelease(undefined)).toBe(false);
+  });
+
+  it("with every public release switched off, the page everyone else sees is sold out", () => {
+    const off = avail(["sold-out", "sold-out", "sold-out", "sold-out"], { current: null, sold_out: true, price: 90 });
+    expect(saleState(off, false, NYE_MIDNIGHT - 60_000)).toBe("sold-out");
+  });
 });
 
 describe("the NYE countdown", () => {
