@@ -52,25 +52,30 @@ const EVENT = {
  * sold out and is never sold.
  *
  * Orders keep the id of the release they were bought in, so ids never change when names do:
- * "first" is the $20 release, called the second release since 29 Dec, and "second" is the third
- * and last. Items with an id that's no longer here (the old "final") count as the last release.
+ * "first" is the $20 release, called the second release since 29 Dec, "second" the $40 third
+ * release and "third" the $90 fourth, the last. Items with an id that's no longer here count as
+ * the last release (no live order has one).
  *
  * Until 13 Dec: $15, $20, $30; none had been sold. Until 29 Dec: first release $20 (34 tickets,
  * then 50), second $30 (33), final $40 (33). The $40 release's 33 tickets went to the $30 one.
  * Until 30 Dec the third release was $30: the 5 sold at $30 by then keep that price (each order
- * stores what it was sold at).
+ * stores what it was sold at). On 31 Dec the third release ($40) went from 66 tickets to 25 (the 5
+ * at $30 among them), and its other 41 became the fourth release at $90. Places already held for
+ * people paying at that moment were kept, so the third release can end a little over 25.
  */
 const TIERS = [
   { id: "early", name: "First release", price: 10, capacity: 0 },
   { id: "first", name: "Second release", price: 20, capacity: 50 },
-  { id: "second", name: "Third release", price: 40, capacity: 66 },
+  { id: "second", name: "Third release", price: 40, capacity: 25 },
+  { id: "third", name: "Fourth release", price: 90, capacity: 41 },
 ] as const;
 /**
  * Lets the dashboard tell this version from older ones. 7: $20/$30/$40 instead of $15/$20/$30.
  * 8: the free guest list (secret link). 9: a first release of 50 instead of 34.
  * 10: $10 (sold out), $20, $30, as first, second and third release. 11: the third release $40.
+ * 12: the third release stops at 25 tickets, then a fourth release at $90.
  */
-const VERSION = 11;
+const VERSION = 12;
 
 /** The free guest list; its secret code and size are in public.guest_list_links. */
 const GUEST_LIST = "nye-2026-guests";

@@ -26,7 +26,7 @@ const newGuestCode = () => {
  * function. Only the dashboard knows them; the ticket page never sees a count.
  */
 /** Tickets per release, by the function's ids. The $10 first release has none: it's always sold out. */
-const RELEASE_SIZE: Record<string, number> = { early: 0, first: 50, second: 66 };
+const RELEASE_SIZE: Record<string, number> = { early: 0, first: 50, second: 25, third: 41 };
 const LAST_RELEASE = NYE_TIERS[NYE_TIERS.length - 1].id;
 /** As the function counts them: a ticket from a release that's gone (the old $40 "final") counts as the last. */
 const releaseOf = (tier?: string) => (NYE_TIERS.some((t) => t.id === tier) ? tier : LAST_RELEASE);
