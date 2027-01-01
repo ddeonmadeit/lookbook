@@ -8,12 +8,11 @@ import logoCream from "@/assets/logo-cream.gif";
 import { useUIStore } from "@/stores/uiStore";
 import { StoreOpenContext } from "@/lib/storeOpen";
 
-export type SitePage = "store" | "nye" | "3rd-space" | "about" | "contact";
+export type SitePage = "store" | "3rd-space" | "about" | "contact";
 
 const PAGES: Array<{ id: SitePage; to: string; label: string; storeOnly?: boolean }> = [
   { id: "store", to: "/", label: "Store" },
-  // KNOTS NYE, 31 December (knotsss.com/nye).
-  { id: "nye", to: "/nye", label: "NYE" },
+  // KNOTS NYE (knotsss.com/nye) came off the menu after the night; the page stays up for tickets.
   // Knots 3rd Space, the week at 83 Oxford St (shows as "3RD SPACE").
   { id: "3rd-space", to: "/knots-3rd-space", label: "3rd Space" },
   { id: "about", to: "/about", label: "About", storeOnly: true },
@@ -22,7 +21,6 @@ const PAGES: Array<{ id: SitePage; to: string; label: string; storeOnly?: boolea
 
 /** Which menu item an address is (product pages and checkout count as the store). */
 function pageAt(path: string): SitePage | null {
-  if (/^\/nye\/?$/.test(path)) return "nye";
   if (/^\/(knots-3rd-space|bleko|opinions)\/?$/.test(path)) return "3rd-space";
   if (/^\/about\/?$/.test(path)) return "about";
   if (/^\/contact\/?$/.test(path)) return "contact";

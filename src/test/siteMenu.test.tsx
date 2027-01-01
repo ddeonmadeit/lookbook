@@ -16,18 +16,18 @@ function menuAt(path: string) {
 const current = (links: HTMLElement[]) => links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent);
 
 describe("the site menu", () => {
-  it("has NYE after the store, going to the NYE page", () => {
+  it("has the store, 3rd Space, About and Contact (NYE came off after the night)", () => {
     const links = menuAt("/");
-    expect(links.map((a) => a.textContent)).toEqual(["Store", "NYE", "3rd Space", "About", "Contact"]);
-    expect(links[1]).toHaveAttribute("href", "/nye");
+    expect(links.map((a) => a.textContent)).toEqual(["Store", "3rd Space", "About", "Contact"]);
+    expect(links.some((a) => a.getAttribute("href") === "/nye")).toBe(false);
   });
 
-  it("shows NYE as the page you're on, on the NYE page", () => {
-    expect(current(menuAt("/nye"))).toEqual(["NYE"]);
+  it("on the NYE page, which is still up for tickets, no item shows as the page you're on", () => {
+    expect(current(menuAt("/nye"))).toEqual([]);
   });
 
-  it("still knows the NYE page with a slash on the end (how links to it often arrive)", () => {
-    expect(current(menuAt("/nye/"))).toEqual(["NYE"]);
+  it("the same with a slash on the end (how links to it often arrive)", () => {
+    expect(current(menuAt("/nye/"))).toEqual([]);
   });
 
   it("shows the store as the page you're on, on the store", () => {
